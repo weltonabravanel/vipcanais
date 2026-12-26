@@ -1,254 +1,275 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Hls from 'hls.js';
 import {
-  AlertCircle,
-  Loader2,
-  Maximize2,
-  Minimize2,
-  Radio,
-  RefreshCw,
+  Play,
+  Pause,
   Volume2,
   VolumeX,
+  Maximize2,
+  AlertCircle,
+  Loader2,
+  Radio,
+  ExternalLink,
+  RefreshCw
 } from 'lucide-react';
-import { detectVideoType, extractYouTubeId, getFormatLabel } from '../utils/videoUtils';
+import {
+  detectSourceType,
+  getYouTubeEmbedUrl,
+  getVimeoEmbedUrl,
+  getTwitchEmbedUrl
+} from '../utils/videoUtils';
 
-export default function UniversalPlayer({ channel, onReload }) {
+export default function UniversalPlayer({ channel }) {
   const videoRef = useRef(null);
-  const containerRef = useRef(null);
   const hlsRef = useRef(null);
-
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [isPlaying, setIsPlaying] = useState(true);
   const [isMuted, setIsMuted] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const [reloadKey, setReloadKey] = useState(0);
+  const [retryKey, setRetryKey] = useState(0);
 
-  const resolvedType = channel?.url
-    ? (channel.type && channel.type !== 'unknown' && channel.type !== 'm3u_playlist'
-        ? channel.type
-        : detectVideoType(channel.url))
-    : 'unknown';
-
-  const youtubeId = resolvedType === 'youtube' ? extractYouTubeId(channel?.url || '') : null;
+  const sourceType = channel ? (channel.type || detectSourceType(channel.url)) : 'unknown';
+  const isEmbed = ['youtube', 'vimeo', 'twitch', 'iframe'].includes(sourceType);
 
   useEffect(() => {
-    const handleFullscreenChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
-    };
-    document.addEventListener('fullscreenchange', handleFullscreenChange);
-    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
-  }, []);
+    if (!channel || !channel.url) return;
+    setError(null);
+    setLoading(true);
 
-  useEffect(() => {
-    // Limpa instância anterior do HLS
+    if (isEmbed) {
+      const timer = setTimeout(() => setLoading(false), 600);
+      return () => clearTimeout(timer);
+    }
+
+    const video = videoRef.current;
+    if (!video) return;
+
+    // Limpa instância HLS anterior
     if (hlsRef.current) {
       hlsRef.current.destroy();
       hlsRef.current = null;
     }
 
-    setError('');
-    if (!channel?.url) return;
-
-    if (resolvedType === 'youtube') {
-      setLoading(false);
-      return;
-    }
-
-    const videoEl = videoRef.current;
-    if (!videoEl) return;
-
-    setLoading(true);
-
-    const handleCanPlay = () => {
-      setLoading(false);
-      setError('');
-      videoEl.play().catch(() => {
-        // Autoplay pode ser bloqueado pelo navegador caso não esteja mudo
+    if (sourceType === 'hls' && Hls.isSupported()) {
+      const hls = new Hls({
+        enableWorker: true,
+        lowLatencyMode: true,
+        backBufferLength: 90,
       });
-    };
+      hlsRef.current = hls;
 
-    const handleVideoError = () => {
-      setLoading(false);
-      setError('Não foi possível reproduzir este stream. Verifique se a URL está online e permite CORS.');
-    };
+      hls.loadSource(channel.url);
+      hls.attachMedia(video);
 
-    videoEl.addEventListener('canplay', handleCanPlay);
-    videoEl.addEventListener('error', handleVideoError);
-
-    if (resolvedType === 'hls') {
-      if (Hls.isSupported()) {
-        const hls = new Hls({
-          enableWorker: true,
-          lowLatencyMode: true,
-          backBufferLength: 90,
-        });
-        hlsRef.current = hls;
-
-        hls.loadSource(channel.url);
-        hls.attachMedia(videoEl);
-
-        hls.on(Hls.Events.MANIFEST_PARSED, () => {
-          setLoading(false);
-          setError('');
-          videoEl.play().catch(() => {});
-        });
-
-        hls.on(Hls.Events.ERROR, (_event, data) => {
-          if (data.fatal) {
-            switch (data.type) {
-              case Hls.ErrorTypes.NETWORK_ERROR:
-                hls.startLoad();
-                setError('Erro de rede ao carregar HLS/M3U8. Tentando reconectar...');
-                break;
-              case Hls.ErrorTypes.MEDIA_ERROR:
-                hls.recoverMediaError();
-                break;
-              default:
-                hls.destroy();
-                setLoading(false);
-                setError('Falha fatal ao reproduzir o stream M3U8/HLS.');
-                break;
-            }
-          }
-        });
-      } else if (videoEl.canPlayType('application/vnd.apple.mpegurl')) {
-        // Suporte nativo (ex.: Safari / iOS)
-        videoEl.src = channel.url;
-      } else {
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
         setLoading(false);
-        setError('Seu navegador não suporta reprodução HLS (M3U8).');
-      }
-    } else if (resolvedType === 'mp4') {
-      videoEl.src = channel.url;
-      videoEl.load();
+        video.play().catch(() => {
+          setIsMuted(true);
+          video.muted = true;
+          video.play().catch(() => {});
+        });
+      });
+
+      hls.on(Hls.Events.ERROR, (_, data) => {
+        if (data.fatal) {
+          switch (data.type) {
+            case Hls.ErrorTypes.NETWORK_ERROR:
+              setError('Não foi possível conectar ao servidor do canal (pode estar offline ou bloqueado por CORS).');
+              setLoading(false);
+              hls.destroy();
+              break;
+            case Hls.ErrorTypes.MEDIA_ERROR:
+              hls.recoverMediaError();
+              break;
+            default:
+              setError('Erro ao reproduzir este fluxo de vídeo. Verifique o link informado.');
+              setLoading(false);
+              hls.destroy();
+              break;
+          }
+        }
+      });
+    } else if (sourceType === 'hls' && video.canPlayType('application/vnd.apple.mpegurl')) {
+      video.src = channel.url;
+      video.addEventListener('loadedmetadata', () => {
+        setLoading(false);
+        video.play().catch(() => {});
+      });
     } else {
-      setLoading(false);
-      setError('Formato de vídeo não reconhecido.');
+      // MP4, WebM, OGG direto
+      video.src = channel.url;
+      video.onloadeddata = () => {
+        setLoading(false);
+        video.play().catch(() => {});
+      };
+      video.onerror = () => {
+        setError('Formato não suportado ou link indisponível no momento.');
+        setLoading(false);
+      };
     }
 
     return () => {
-      videoEl.removeEventListener('canplay', handleCanPlay);
-      videoEl.removeEventListener('error', handleVideoError);
       if (hlsRef.current) {
         hlsRef.current.destroy();
         hlsRef.current = null;
       }
     };
-  }, [channel?.url, resolvedType, reloadKey]);
+  }, [channel, sourceType, isEmbed, retryKey]);
 
-  const toggleMute = () => {
-    if (!videoRef.current) return;
-    videoRef.current.muted = !videoRef.current.muted;
-    setIsMuted(videoRef.current.muted);
-  };
-
-  const toggleFullscreen = () => {
-    if (!containerRef.current) return;
-    if (!document.fullscreenElement) {
-      containerRef.current.requestFullscreen?.().catch(() => {});
+  const togglePlay = () => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (v.paused) {
+      v.play();
+      setIsPlaying(true);
     } else {
-      document.exitFullscreen?.().catch(() => {});
+      v.pause();
+      setIsPlaying(false);
     }
   };
 
-  const handleRetry = () => {
-    setReloadKey((k) => k + 1);
-    onReload?.();
+  const toggleMute = () => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.muted = !v.muted;
+    setIsMuted(v.muted);
+  };
+
+  const handleFullscreen = () => {
+    const container = document.getElementById('brasilplay-player-container');
+    if (!container) return;
+    if (!document.fullscreenElement) {
+      container.requestFullscreen?.();
+    } else {
+      document.exitFullscreen?.();
+    }
+  };
+
+  const renderEmbed = () => {
+    let embedUrl = channel.url;
+    if (sourceType === 'youtube') embedUrl = getYouTubeEmbedUrl(channel.url);
+    else if (sourceType === 'vimeo') embedUrl = getVimeoEmbedUrl(channel.url);
+    else if (sourceType === 'twitch') embedUrl = getTwitchEmbedUrl(channel.url);
+
+    return (
+      <iframe
+        key={channel.url + retryKey}
+        src={embedUrl}
+        title={channel.name}
+        className="w-full h-full border-0"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+        allowFullScreen
+      />
+    );
   };
 
   if (!channel) {
     return (
-      <div className="flex aspect-video w-full flex-col items-center justify-center rounded-2xl border border-slate-800 bg-slate-950/90 p-8 text-center">
-        <Radio className="mb-3 h-12 w-12 text-emerald-500/70" />
-        <p className="text-lg font-semibold text-slate-200">Selecione um canal ou vídeo</p>
-        <p className="mt-1 text-sm text-slate-400">
-          Suporte para M3U8, HLS, MP4, playlists M3U e YouTube.
-        </p>
+      <div className="aspect-video w-full rounded-2xl glass-panel flex flex-col items-center justify-center text-slate-400">
+        <Radio className="w-12 h-12 mb-3 text-brand-green opacity-60" />
+        <p className="text-lg font-medium">Selecione um canal para assistir ao vivo</p>
       </div>
     );
   }
 
   return (
     <div
-      ref={containerRef}
-      className="group relative aspect-video w-full overflow-hidden rounded-2xl border border-slate-800/90 bg-black shadow-2xl shadow-black/60"
+      id="brasilplay-player-container"
+      className="relative aspect-video w-full rounded-2xl overflow-hidden bg-black border border-white/10 shadow-2xl shadow-black/60 group"
     >
-      {/* Badge do formato atual */}
-      <div className="pointer-events-none absolute left-3 top-3 z-20 flex items-center gap-2">
-        <span className="rounded-full bg-black/70 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-emerald-400 backdrop-blur-md border border-emerald-500/30">
-          {getFormatLabel(resolvedType)}
+      {/* Badge Ao Vivo + Qualidade */}
+      <div className="absolute top-4 left-4 z-20 flex items-center gap-2 pointer-events-none">
+        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-600/90 backdrop-blur-md text-white text-xs font-bold tracking-wider shadow-lg">
+          <span className="w-2 h-2 rounded-full bg-white live-dot" />
+          AO VIVO
+        </span>
+        <span className="px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 text-brand-yellow text-xs font-bold">
+          {channel.quality || 'HD'}
+        </span>
+        <span className="hidden sm:inline-block px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 text-slate-200 text-xs font-medium uppercase">
+          {sourceType}
         </span>
       </div>
 
-      {/* Player YouTube */}
-      {resolvedType === 'youtube' && youtubeId ? (
-        <iframe
-          key={`${youtubeId}-${reloadKey}`}
-          className="h-full w-full"
-          src={`https://www.youtube.com/embed/${youtubeId}?autoplay=1&rel=0&modestbranding=1`}
-          title={channel.name}
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-          allowFullScreen
-        />
+      {/* Área do Vídeo */}
+      {isEmbed ? (
+        renderEmbed()
       ) : (
         <video
           ref={videoRef}
-          className="h-full w-full bg-black object-contain"
-          controls
+          className="w-full h-full object-contain bg-black"
           playsInline
           autoPlay
           muted={isMuted}
+          onPlay={() => setIsPlaying(true)}
+          onPause={() => setIsPlaying(false)}
         />
       )}
 
-      {/* Overlay de carregamento */}
-      {loading && resolvedType !== 'youtube' && (
-        <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/55 backdrop-blur-[2px]">
-          <Loader2 className="h-10 w-10 animate-spin text-emerald-400" />
-          <span className="mt-3 text-sm font-medium text-slate-200">
-            Carregando {getFormatLabel(resolvedType)}...
-          </span>
+      {/* Loading Overlay */}
+      {loading && !error && (
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/70 backdrop-blur-sm">
+          <Loader2 className="w-10 h-10 text-brand-green animate-spin mb-3" />
+          <p className="text-sm font-medium text-slate-200">Conectando ao sinal de {channel.name}...</p>
         </div>
       )}
 
-      {/* Overlay de erro */}
+      {/* Error Overlay */}
       {error && (
-        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-slate-950/90 p-6 text-center backdrop-blur-sm">
-          <AlertCircle className="mb-3 h-10 w-10 text-amber-400" />
-          <p className="max-w-md text-sm font-medium text-slate-200">{error}</p>
-          <button
-            onClick={handleRetry}
-            className="mt-4 inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-500"
-          >
-            <RefreshCw className="h-4 w-4" />
-            Tentar novamente
-          </button>
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#080B11]/95 p-6 text-center">
+          <AlertCircle className="w-12 h-12 text-amber-400 mb-3" />
+          <h4 className="text-lg font-bold text-white mb-1">Sinal temporariamente indisponível</h4>
+          <p className="text-sm text-slate-400 max-w-md mb-5">{error}</p>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <button
+              onClick={() => setRetryKey((k) => k + 1)}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-green text-black font-bold text-sm hover:brightness-110 transition"
+            >
+              <RefreshCw className="w-4 h-4" />
+              Tentar Novamente
+            </button>
+            <a
+              href={channel.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 text-white font-medium text-sm hover:bg-white/20 transition"
+            >
+              <ExternalLink className="w-4 h-4" />
+              Abrir Link Direto
+            </a>
+          </div>
         </div>
       )}
 
-      {/* Controles rápidos flutuantes */}
-      {resolvedType !== 'youtube' && (
-        <div className="absolute right-3 top-3 z-20 flex items-center gap-2 opacity-90 transition group-hover:opacity-100">
+      {/* Controles Inferiores (apenas para HLS/MP4) */}
+      {!isEmbed && !error && (
+        <div className="absolute bottom-0 inset-x-0 z-20 bg-gradient-to-t from-black/90 via-black/40 to-transparent px-4 py-3.5 flex items-center justify-between opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={togglePlay}
+              className="p-2 rounded-lg bg-white/10 hover:bg-brand-green hover:text-black text-white transition"
+              title={isPlaying ? 'Pausar' : 'Reproduzir'}
+            >
+              {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+            </button>
+            <button
+              onClick={toggleMute}
+              className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition"
+              title={isMuted ? 'Ativar som' : 'Silenciar'}
+            >
+              {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            </button>
+            <span className="text-xs sm:text-sm font-semibold text-white truncate max-w-[180px] sm:max-w-xs">
+              {channel.name}
+            </span>
+          </div>
+
           <button
-            onClick={toggleMute}
-            title={isMuted ? 'Ativar som' : 'Silenciar'}
-            className="rounded-lg border border-white/10 bg-black/65 p-2 text-slate-200 backdrop-blur-md transition hover:border-emerald-500/50 hover:text-emerald-300"
+            onClick={handleFullscreen}
+            className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition"
+            title="Tela Cheia"
           >
-            {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-          </button>
-          <button
-            onClick={handleRetry}
-            title="Recarregar stream"
-            className="rounded-lg border border-white/10 bg-black/65 p-2 text-slate-200 backdrop-blur-md transition hover:border-emerald-500/50 hover:text-emerald-300"
-          >
-            <RefreshCw className="h-4 w-4" />
-          </button>
-          <button
-            onClick={toggleFullscreen}
-            title={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
-            className="rounded-lg border border-white/10 bg-black/65 p-2 text-slate-200 backdrop-blur-md transition hover:border-emerald-500/50 hover:text-emerald-300"
-          >
-            {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+            <Maximize2 className="w-4 h-4" />
           </button>
         </div>
       )}

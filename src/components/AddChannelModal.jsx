@@ -1,306 +1,241 @@
 import React, { useState } from 'react';
-import { FileUp, Link2, ListPlus, Plus, X } from 'lucide-react';
-import { detectVideoType, parseM3U } from '../utils/videoUtils';
+import { X, Plus, Upload, Tv, Link as LinkIcon, CheckCircle2 } from 'lucide-react';
+import { detectSourceType, parseM3U } from '../utils/videoUtils';
 
-export default function AddChannelModal({ isOpen, onClose, onAddChannel, onImportPlaylist }) {
-  const [tab, setTab] = useState('single'); // 'single' | 'm3u'
+export default function AddChannelModal({ isOpen, onClose, onAddChannel, onImportChannels }) {
+  const [activeTab, setActiveTab] = useState('single'); // 'single' | 'm3u'
   const [name, setName] = useState('');
   const [url, setUrl] = useState('');
   const [category, setCategory] = useState('Meus Canais');
+  const [quality, setQuality] = useState('HD');
   const [logo, setLogo] = useState('');
   const [m3uText, setM3uText] = useState('');
-  const [m3uUrl, setM3uUrl] = useState('');
   const [feedback, setFeedback] = useState('');
-  const [importing, setImporting] = useState(false);
 
   if (!isOpen) return null;
 
-  const detectedType = url ? detectVideoType(url) : null;
-
   const handleSingleSubmit = (e) => {
     e.preventDefault();
-    setFeedback('');
+    if (!name.trim() || !url.trim()) return;
 
-    if (!url.trim()) {
-      setFeedback('Informe a URL do vídeo, stream ou YouTube.');
-      return;
-    }
-
-    const finalType = detectVideoType(url);
-    if (finalType === 'm3u_playlist') {
-      setFeedback('Esta URL parece ser uma playlist .m3u. Use a aba "Importar M3U".');
-      return;
-    }
-
-    onAddChannel({
+    const newChannel = {
       id: `custom-${Date.now()}`,
-      name: name.trim() || 'Novo Canal',
+      name: name.trim(),
       url: url.trim(),
-      category: category.trim() || 'Meus Canais',
+      category,
+      quality,
+      country: 'Personalizado',
       logo: logo.trim(),
-      type: finalType,
-      description: `Canal adicionado manualmente (${finalType.toUpperCase()})`
-    });
+      type: detectSourceType(url.trim()),
+      description: 'Canal adicionado pelo usuário.',
+      isCustom: true
+    };
 
+    onAddChannel(newChannel);
     setName('');
     setUrl('');
     setLogo('');
-    onClose();
+    setFeedback('Canal adicionado com sucesso!');
+    setTimeout(() => {
+      setFeedback('');
+      onClose();
+    }, 800);
+  };
+
+  const handleM3UImport = (text) => {
+    const parsed = parseM3U(text);
+    if (parsed.length === 0) {
+      setFeedback('Nenhum canal válido encontrado no texto M3U.');
+      return;
+    }
+    onImportChannels(parsed);
+    setM3uText('');
+    setFeedback(`${parsed.length} canais importados com sucesso!`);
+    setTimeout(() => {
+      setFeedback('');
+      onClose();
+    }, 900);
   };
 
   const handleFileUpload = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
     const reader = new FileReader();
     reader.onload = (ev) => {
-      const content = String(ev.target?.result || '');
-      const parsed = parseM3U(content);
-      if (parsed.length === 0) {
-        setFeedback('Nenhum canal válido encontrado no arquivo M3U.');
-        return;
+      const content = ev.target?.result;
+      if (typeof content === 'string') {
+        handleM3UImport(content);
       }
-      onImportPlaylist(parsed);
-      setFeedback(`${parsed.length} canal(is) importado(s) com sucesso!`);
-      setTimeout(() => {
-        setFeedback('');
-        onClose();
-      }, 600);
     };
     reader.readAsText(file);
   };
 
-  const handleImportM3UText = () => {
-    setFeedback('');
-    const parsed = parseM3U(m3uText);
-    if (parsed.length === 0) {
-      setFeedback('Cole uma lista #EXTM3U válida ou links diretos (um por linha).');
-      return;
-    }
-    onImportPlaylist(parsed);
-    setM3uText('');
-    onClose();
-  };
-
-  const handleImportM3UUrl = async () => {
-    if (!m3uUrl.trim()) {
-      setFeedback('Informe a URL da playlist .m3u ou .m3u8.');
-      return;
-    }
-    setImporting(true);
-    setFeedback('');
-    try {
-      const res = await fetch(m3uUrl.trim());
-      if (!res.ok) throw new Error('Falha ao baixar playlist');
-      const text = await res.text();
-      const parsed = parseM3U(text);
-      if (parsed.length === 0) {
-        setFeedback('A lista baixada não contém canais válidos.');
-      } else {
-        onImportPlaylist(parsed);
-        setM3uUrl('');
-        onClose();
-      }
-    } catch {
-      setFeedback('Não foi possível baixar a playlist (verifique CORS ou cole o conteúdo abaixo).');
-    } finally {
-      setImporting(false);
-    }
-  };
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-slate-700/80 bg-[#0f172a] shadow-2xl">
-        {/* Cabeçalho */}
-        <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
-          <div className="flex items-center gap-2">
-            <Plus className="h-5 w-5 text-emerald-400" />
-            <h2 className="text-base font-bold text-slate-100">Adicionar Mídia ou Playlist</h2>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+      <div className="w-full max-w-lg rounded-2xl bg-[#111622] border border-white/10 shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200">
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-brand-green/15 flex items-center justify-center">
+              <Tv className="w-5 h-5 text-brand-green" />
+            </div>
+            <div>
+              <h3 className="text-lg font-bold text-white">Adicionar Canais IPTV</h3>
+              <p className="text-xs text-slate-400">Aceita M3U8, MP4, YouTube, Vimeo, Twitch e Embed</p>
+            </div>
           </div>
           <button
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-white"
+            className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition"
           >
-            <X className="h-5 w-5" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Abas */}
-        <div className="flex border-b border-slate-800 bg-slate-900/60">
+        {/* Tabs */}
+        <div className="flex border-b border-white/10 px-6 pt-3 gap-4">
           <button
-            onClick={() => {
-              setTab('single');
-              setFeedback('');
-            }}
-            className={`flex flex-1 items-center justify-center gap-2 py-3 text-sm font-semibold transition ${
-              tab === 'single'
-                ? 'border-b-2 border-emerald-500 text-emerald-400'
-                : 'text-slate-400 hover:text-slate-200'
+            onClick={() => { setActiveTab('single'); setFeedback(''); }}
+            className={`pb-3 text-sm font-semibold border-b-2 transition ${
+              activeTab === 'single'
+                ? 'border-brand-green text-brand-green'
+                : 'border-transparent text-slate-400 hover:text-white'
             }`}
           >
-            <Link2 className="h-4 w-4" />
-            Canal / Vídeo Único
+            <Plus className="w-4 h-4 inline mr-1.5" />
+            Adicionar 1 Canal
           </button>
           <button
-            onClick={() => {
-              setTab('m3u');
-              setFeedback('');
-            }}
-            className={`flex flex-1 items-center justify-center gap-2 py-3 text-sm font-semibold transition ${
-              tab === 'm3u'
-                ? 'border-b-2 border-emerald-500 text-emerald-400'
-                : 'text-slate-400 hover:text-slate-200'
+            onClick={() => { setActiveTab('m3u'); setFeedback(''); }}
+            className={`pb-3 text-sm font-semibold border-b-2 transition ${
+              activeTab === 'm3u'
+                ? 'border-brand-green text-brand-green'
+                : 'border-transparent text-slate-400 hover:text-white'
             }`}
           >
-            <ListPlus className="h-4 w-4" />
-            Importar M3U
+            <Upload className="w-4 h-4 inline mr-1.5" />
+            Importar Lista M3U
           </button>
         </div>
 
-        <div className="p-5">
-          {tab === 'single' ? (
+        <div className="p-6">
+          {feedback && (
+            <div className="mb-4 px-4 py-2.5 rounded-xl bg-brand-green/15 border border-brand-green/30 text-brand-green text-sm font-medium flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              {feedback}
+            </div>
+          )}
+
+          {activeTab === 'single' ? (
             <form onSubmit={handleSingleSubmit} className="space-y-4">
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-300">
-                  Nome do canal ou vídeo
-                </label>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Nome do Canal *</label>
                 <input
                   type="text"
+                  required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Ex.: Minha TV HD, Filme MP4, Live YouTube"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-900/90 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                  placeholder="Ex: ESPN HD, Telecine, Canal YouTube..."
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#080B11] border border-white/10 text-white text-sm placeholder:text-slate-500 focus:outline-none focus:border-brand-green transition"
                 />
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-300">
-                  URL (M3U8, HLS, MP4 ou YouTube) *
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  URL do Vídeo ou Stream *
                 </label>
-                <input
-                  type="text"
-                  value={url}
-                  onChange={(e) => setUrl(e.target.value)}
-                  placeholder="https://...m3u8 | .mp4 | youtube.com/watch?v=..."
-                  className="w-full rounded-xl border border-slate-700 bg-slate-900/90 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
-                />
-                {detectedType && (
-                  <p className="mt-1.5 text-xs text-emerald-400">
-                    Formato detectado: <span className="font-bold uppercase">{detectedType}</span>
-                  </p>
-                )}
+                <div className="relative">
+                  <LinkIcon className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
+                  <input
+                    type="url"
+                    required
+                    value={url}
+                    onChange={(e) => setUrl(e.target.value)}
+                    placeholder="https://.../playlist.m3u8 ou link do YouTube/MP4"
+                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#080B11] border border-white/10 text-white text-sm placeholder:text-slate-500 focus:outline-none focus:border-brand-green transition"
+                  />
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">Categoria</label>
-                  <input
-                    type="text"
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">Categoria</label>
+                  <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
-                    placeholder="Meus Canais"
-                    className="w-full rounded-xl border border-slate-700 bg-slate-900/90 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
-                  />
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#080B11] border border-white/10 text-white text-sm focus:outline-none focus:border-brand-green"
+                  >
+                    <option>Meus Canais</option>
+                    <option>TV Aberta</option>
+                    <option>Notícias</option>
+                    <option>Esportes</option>
+                    <option>Filmes & Séries</option>
+                    <option>Entretenimento</option>
+                    <option>Música</option>
+                    <option>Infantil</option>
+                  </select>
                 </div>
+
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-300">
-                    Logo / Capa (opcional)
-                  </label>
-                  <input
-                    type="text"
-                    value={logo}
-                    onChange={(e) => setLogo(e.target.value)}
-                    placeholder="https://.../logo.png"
-                    className="w-full rounded-xl border border-slate-700 bg-slate-900/90 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
-                  />
+                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">Qualidade</label>
+                  <select
+                    value={quality}
+                    onChange={(e) => setQuality(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl bg-[#080B11] border border-white/10 text-white text-sm focus:outline-none focus:border-brand-green"
+                  >
+                    <option value="HD">HD</option>
+                    <option value="FHD">Full HD</option>
+                    <option value="4K">4K Ultra</option>
+                    <option value="SD">SD</option>
+                  </select>
                 </div>
               </div>
 
-              {feedback && <p className="text-xs font-medium text-amber-400">{feedback}</p>}
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="rounded-xl border border-slate-700 px-4 py-2 text-sm font-medium text-slate-300 transition hover:bg-slate-800"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-500"
-                >
-                  Adicionar Canal
-                </button>
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">URL do Logo (opcional)</label>
+                <input
+                  type="url"
+                  value={logo}
+                  onChange={(e) => setLogo(e.target.value)}
+                  placeholder="https://.../logo.png"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#080B11] border border-white/10 text-white text-sm placeholder:text-slate-500 focus:outline-none focus:border-brand-green transition"
+                />
               </div>
+
+              <button
+                type="submit"
+                className="w-full py-3 rounded-xl bg-gradient-to-r from-brand-green to-emerald-400 text-black font-extrabold text-sm hover:brightness-110 transition shadow-lg shadow-brand-green/20"
+              >
+                Salvar e Adicionar Canal
+              </button>
             </form>
           ) : (
             <div className="space-y-4">
-              {/* Upload de arquivo */}
-              <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-700 bg-slate-900/60 p-4 text-center transition hover:border-emerald-500/70">
-                <FileUp className="mb-2 h-6 w-6 text-emerald-400" />
-                <span className="text-sm font-medium text-slate-200">
-                  Enviar arquivo .m3u ou .m3u8
-                </span>
-                <span className="mt-0.5 text-xs text-slate-500">Clique para selecionar do computador</span>
-                <input
-                  type="file"
-                  accept=".m3u,.m3u8,.txt"
-                  onChange={handleFileUpload}
-                  className="hidden"
-                />
+              <label className="flex flex-col items-center justify-center w-full h-28 border-2 border-dashed border-white/15 rounded-xl cursor-pointer bg-[#080B11]/60 hover:border-brand-green/60 transition">
+                <Upload className="w-7 h-7 text-brand-green mb-2" />
+                <span className="text-sm font-semibold text-white">Selecionar arquivo .M3U ou .M3U8</span>
+                <span className="text-xs text-slate-500 mt-0.5">Os canais ficam salvos no navegador</span>
+                <input type="file" accept=".m3u,.m3u8,.txt" className="hidden" onChange={handleFileUpload} />
               </label>
 
-              {/* Importar por URL */}
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={m3uUrl}
-                  onChange={(e) => setM3uUrl(e.target.value)}
-                  placeholder="Ou cole a URL da playlist .m3u"
-                  className="flex-1 rounded-xl border border-slate-700 bg-slate-900/90 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
-                />
-                <button
-                  onClick={handleImportM3UUrl}
-                  disabled={importing}
-                  className="rounded-xl bg-slate-800 px-3.5 py-2 text-sm font-semibold text-emerald-400 transition hover:bg-slate-700 disabled:opacity-50"
-                >
-                  {importing ? 'Baixando...' : 'Baixar'}
-                </button>
-              </div>
-
-              {/* Colar texto M3U */}
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-300">
-                  Ou cole o conteúdo #EXTM3U:
-                </label>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Ou cole o conteúdo da lista M3U:</label>
                 <textarea
-                  rows={4}
+                  rows={5}
                   value={m3uText}
                   onChange={(e) => setM3uText(e.target.value)}
-                  placeholder="#EXTM3U&#10;#EXTINF:-1 group-title=&quot;Canais&quot;,Meu Canal HD&#10;https://exemplo.com/stream.m3u8"
-                  className="w-full rounded-xl border border-slate-700 bg-slate-900/90 px-3 py-2 text-xs font-mono text-slate-200 placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                  placeholder={`#EXTM3U\n#EXTINF:-1 group-title="Abertos",Meu Canal\nhttps://exemplo.com/live.m3u8`}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#080B11] border border-white/10 text-white text-xs font-mono placeholder:text-slate-600 focus:outline-none focus:border-brand-green"
                 />
               </div>
 
-              {feedback && <p className="text-xs font-medium text-amber-400">{feedback}</p>}
-
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="rounded-xl border border-slate-700 px-4 py-2 text-sm font-medium text-slate-300 transition hover:bg-slate-800"
-                >
-                  Fechar
-                </button>
-                <button
-                  type="button"
-                  onClick={handleImportM3UText}
-                  className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-500"
-                >
-                  Importar Texto
-                </button>
-              </div>
+              <button
+                onClick={() => handleM3UImport(m3uText)}
+                disabled={!m3uText.trim()}
+                className="w-full py-3 rounded-xl bg-brand-yellow text-black font-extrabold text-sm hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed transition"
+              >
+                Importar Lista M3U
+              </button>
             </div>
           )}
         </div>

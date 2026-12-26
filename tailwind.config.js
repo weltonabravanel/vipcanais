@@ -8,12 +8,15 @@ export default {
     extend: {
       colors: {
         brand: {
-          green: '#009c3b',
-          yellow: '#ffdf00',
-          blue: '#002776',
-          dark: '#0a0f18',
-          card: '#111827'
+          green: '#00E676',
+          yellow: '#FFD600',
+          dark: '#080B11',
+          card: '#111622',
+          border: '#1E2638'
         }
+      },
+      fontFamily: {
+        sans: ['Inter', 'system-ui', 'sans-serif'],
       }
     },
   },
