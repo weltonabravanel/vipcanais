@@ -1,116 +1,126 @@
 /**
- * Detecta automaticamente o tipo de fonte de vídeo a partir da URL informada.
- * Suporta: HLS (.m3u8), YouTube, Vimeo, Twitch, MP4/WebM/OGG e iframe/embed genérico.
+ * Extrai o ID de 11 caracteres de qualquer URL ou ID direto do YouTube.
  */
-export function detectSourceType(url) {
-  if (!url || typeof url !== 'string') return 'unknown';
-  const cleanUrl = url.trim().toLowerCase();
+export function extractYouTubeId(input = '') {
+  const trimmed = input.trim();
+  if (!trimmed) return null;
 
-  if (cleanUrl.includes('youtube.com/') || cleanUrl.includes('youtu.be/')) {
-    return 'youtube';
+  // ID direto de 11 caracteres
+  if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) {
+    return trimmed;
   }
-  if (cleanUrl.includes('vimeo.com/')) {
-    return 'vimeo';
-  }
-  if (cleanUrl.includes('twitch.tv/')) {
-    return 'twitch';
-  }
-  if (cleanUrl.includes('.m3u8') || cleanUrl.includes('playlist.m3u8') || cleanUrl.includes('/hls/')) {
-    return 'hls';
-  }
-  if (cleanUrl.match(/\.(mp4|webm|ogg|mov)(\?.*)?$/)) {
-    return 'mp4';
-  }
-  if (cleanUrl.includes('embed') || cleanUrl.includes('player')) {
-    return 'iframe';
-  }
-  // Padrão para IPTV: tenta HLS primeiro
-  return 'hls';
-}
 
-export function getYouTubeEmbedUrl(url) {
-  try {
-    let videoId = '';
-    if (url.includes('youtu.be/')) {
-      videoId = url.split('youtu.be/')[1].split(/[?&]/)[0];
-    } else if (url.includes('watch?v=')) {
-      videoId = url.split('watch?v=')[1].split('&')[0];
-    } else if (url.includes('/live/')) {
-      videoId = url.split('/live/')[1].split(/[?&]/)[0];
-    } else if (url.includes('/embed/')) {
-      return url;
-    }
-    if (videoId) {
-      return `https://www.youtube.com/embed/${videoId}?autoplay=1&rel=0&modestbranding=1`;
-    }
-  } catch (e) {
-    console.error('Erro ao converter URL do YouTube:', e);
-  }
-  return url;
-}
+  const patterns = [
+    /(?:youtube\.com\/watch\?v=)([a-zA-Z0-9_-]{11})/i,
+    /(?:youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})/i,
+    /(?:youtube\.com\/live\/)([a-zA-Z0-9_-]{11})/i,
+    /(?:youtube\.com\/shorts\/)([a-zA-Z0-9_-]{11})/i,
+    /(?:youtu\.be\/)([a-zA-Z0-9_-]{11})/i,
+    /[?&]v=([a-zA-Z0-9_-]{11})/i,
+  ];
 
-export function getVimeoEmbedUrl(url) {
-  try {
-    const match = url.match(/vimeo\.com\/(?:video\/)?(\d+)/);
-    if (match && match[1]) {
-      return `https://player.vimeo.com/video/${match[1]}?autoplay=1`;
-    }
-  } catch (e) {
-    console.error('Erro ao converter URL do Vimeo:', e);
+  for (const regex of patterns) {
+    const match = trimmed.match(regex);
+    if (match && match[1]) return match[1];
   }
-  return url;
-}
-
-export function getTwitchEmbedUrl(url) {
-  try {
-    const clean = url.split('twitch.tv/')[1]?.split(/[?/]/)[0];
-    const parent = typeof window !== 'undefined' ? window.location.hostname || 'localhost' : 'localhost';
-    if (clean) {
-      return `https://player.twitch.tv/?channel=${clean}&parent=${parent}&autoplay=true`;
-    }
-  } catch (e) {
-    console.error('Erro ao converter URL da Twitch:', e);
-  }
-  return url;
+  return null;
 }
 
 /**
- * Parser completo de listas IPTV (.m3u / .m3u8)
+ * Detecta automaticamente o tipo de mídia/stream pela URL ou extensão.
+ * Retornos possíveis: 'youtube' | 'hls' | 'm3u_playlist' | 'mp4' | 'unknown'
  */
-export function parseM3U(content) {
+export function detectVideoType(url = '') {
+  const clean = url.trim().toLowerCase();
+  if (!clean) return 'unknown';
+
+  if (extractYouTubeId(url)) {
+    return 'youtube';
+  }
+
+  // Removendo query strings para checar extensão
+  const basePath = clean.split('?')[0].split('#')[0];
+
+  if (basePath.endsWith('.m3u8') || clean.includes('.m3u8') || clean.includes('/hls/') || clean.includes('format=m3u8')) {
+    return 'hls';
+  }
+
+  if (basePath.endsWith('.m3u')) {
+    return 'm3u_playlist';
+  }
+
+  if (
+    basePath.endsWith('.mp4') ||
+    basePath.endsWith('.webm') ||
+    basePath.endsWith('.ogg') ||
+    basePath.endsWith('.mov') ||
+    basePath.endsWith('.mkv') ||
+    clean.includes('.mp4')
+  ) {
+    return 'mp4';
+  }
+
+  // Fallback seguro: streams HTTP sem extensão costumam ser HLS em IPTV
+  return 'hls';
+}
+
+/**
+ * Converte texto de uma playlist M3U / #EXTM3U em uma lista de canais.
+ */
+export function parseM3U(content = '') {
   const lines = content.split(/\r?\n/);
   const channels = [];
-  let current = null;
+  let currentMeta = null;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim();
     if (!line) continue;
 
     if (line.startsWith('#EXTINF:')) {
-      const nameMatch = line.split(',');
-      const name = nameMatch.length > 1 ? nameMatch[nameMatch.length - 1].trim() : 'Canal IPTV';
-
+      const nameMatch = line.match(/,(.+)$/);
       const logoMatch = line.match(/tvg-logo="([^"]*)"/i);
       const groupMatch = line.match(/group-title="([^"]*)"/i);
-      const countryMatch = line.match(/tvg-country="([^"]*)"/i);
 
-      current = {
-        id: `m3u-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}`,
-        name,
-        logo: logoMatch ? logoMatch[1] : '',
-        category: groupMatch && groupMatch[1] ? groupMatch[1] : 'Meus Canais',
-        country: countryMatch && countryMatch[1] ? countryMatch[1] : 'Internacional',
-        quality: name.toLowerCase().includes('4k') ? '4K' : name.toLowerCase().includes('fhd') ? 'FHD' : 'HD',
-        description: 'Canal importado via lista M3U personalizada.',
-        isCustom: true
+      currentMeta = {
+        name: nameMatch ? nameMatch[1].trim() : `Canal ${channels.length + 1}`,
+        logo: logoMatch ? logoMatch[1].trim() : '',
+        category: groupMatch && groupMatch[1].trim() ? groupMatch[1].trim() : 'Importados M3U',
       };
-    } else if (!line.startsWith('#') && current) {
-      current.url = line;
-      current.type = detectSourceType(line);
-      channels.push(current);
-      current = null;
+    } else if (!line.startsWith('#')) {
+      const url = line;
+      const detected = detectVideoType(url);
+      const channelType = detected === 'm3u_playlist' ? 'hls' : detected;
+
+      channels.push({
+        id: `m3u-${Date.now()}-${channels.length}-${Math.random().toString(36).slice(2, 7)}`,
+        name: currentMeta?.name || `Stream ${channels.length + 1}`,
+        logo: currentMeta?.logo || '',
+        category: currentMeta?.category || 'Importados M3U',
+        type: channelType,
+        url,
+        description: `Canal importado via playlist M3U (${channelType.toUpperCase()})`
+      });
+      currentMeta = null;
     }
   }
 
   return channels;
+}
+
+/**
+ * Retorna o rótulo amigável do formato para exibição na interface.
+ */
+export function getFormatLabel(type) {
+  switch (type) {
+    case 'youtube':
+      return 'YouTube';
+    case 'hls':
+      return 'HLS / M3U8';
+    case 'mp4':
+      return 'MP4';
+    case 'm3u_playlist':
+      return 'Playlist M3U';
+    default:
+      return 'Stream';
+  }
 }

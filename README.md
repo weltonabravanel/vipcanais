@@ -1,31 +1,22 @@
-# BrasilPlay IPTV — Plataforma Oficial em React
+# BrasilPlay IPTV React
 
-Site profissional e moderno de **canais ao vivo (IPTV)** construído em **React + Vite + Tailwind CSS + HLS.js**, com suporte universal a qualquer fonte de vídeo e gerenciamento completo de canais pelo usuário.
+Player universal em **React + Vite + Tailwind CSS** com suporte nativo a:
+- **M3U8 / HLS** (via `hls.js` com recuperação automática de erros e suporte nativo no Safari)
+- **MP4 / WebM / OGG** (reprodução HTML5 direta com controles completos)
+- **M3U / M3U8 Playlists** (parser embutido: importe listas via URL, arquivo `.m3u/.m3u8` ou colando o texto `#EXTM3U`)
+- **YouTube** (links `watch?v=`, `youtu.be/`, `live/`, `shorts/`, `embed/` ou ID de 11 caracteres)
 
-## ✨ Funcionalidades
-- **Player Universal Inteligente**: reproduz automaticamente:
-  - Streams **HLS (`.m3u8`)** com recuperação de erro via `hls.js`
-  - Vídeos diretos **MP4 / WebM / OGG**
-  - **YouTube**, **Vimeo**, **Twitch** e links **Embed/Iframe**
-- **Canais Abertos Pré-configurados**
-- **Adicionar Canais pelo Usuário**:
-  - Adicione 1 canal por vez (com nome, URL, categoria, qualidade e logo)
-  - Ou **importe listas completas `.m3u` / `.m3u8`** (upload de arquivo ou colar texto)
-- **Persistência Local (`localStorage`)**: seus canais personalizados e favoritos ficam salvos automaticamente no navegador.
-- **Design Dark Mode Glassmorphism** responsivo para celular, tablet e desktop.
+## Como rodar localmente
 
-## 🚀 Como rodar no seu computador
-1. Extraia o arquivo `.zip`.
-2. Abra a pasta do projeto no terminal.
-3. Instale as dependências:
-   ```bash
-   npm install
-   ```
-4. Inicie o servidor de desenvolvimento:
-   ```bash
-   npm run dev
-   ```
-5. Para gerar a versão final para hospedagem:
-   ```bash
-   npm run build
-   ```
+```bash
+npm install
+npm run dev
+```
+
+## Build para produção
+
+```bash
+npm run build
+```
+
+Os arquivos otimizados serão gerados na pasta `dist/`.
