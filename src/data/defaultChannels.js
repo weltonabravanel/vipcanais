@@ -1,26 +1,5 @@
 export const DEFAULT_CHANNELS = [
-  {
-    "id": "ch-htforum-net",
-    "name": "htforum.net",
-    "category": "Variedades",
-    "country": "BR",
-    "quality": "HD",
-    "logo": "https://listaiptvbrasil.com/logos/imagens/qrcode.png",
-    "url": "https://lib.bz/video/site.mp4",
-    "type": "mp4",
-    "description": "Transmissão ao vivo de htforum.net."
-  },
-  {
-    "id": "ch-tvonline-global",
-    "name": "www.tvonline.global",
-    "category": "Variedades",
-    "country": "BR",
-    "quality": "HD",
-    "logo": "https://listaiptvbrasil.com/logos/imagens/tvonline.png",
-    "url": "https://lib.bz/video/site_gerou.mp4",
-    "type": "mp4",
-    "description": "Transmissão ao vivo de www.tvonline.global."
-  },
+
   {
     "id": "ch-sbt-interior-sp",
     "name": "SBT Interior SP",
