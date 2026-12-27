@@ -1,16 +1,6 @@
 export const DEFAULT_CHANNELS = [
-    {
-    "id": "ch-solidaria-tv",
-    "name": "Solidaria TV",
-    "category": "Religiosos",
-    "country": "BR",
-    "quality": "HD",
-    "logo": "https://graph.facebook.com/solidariatv/picture?width=200&height=200",
-    "url": "https://stream.visual777.com/hls/out_3071/index.m3u8",
-    "type": "hls",
-    "description": "Transmissão ao vivo de Solidaria TV."
-  },
-  {
+    
+      {
     "id": "ch-solidaria-tv",
     "name": "Solidaria TV",
     "category": "Religiosos",
