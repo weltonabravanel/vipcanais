@@ -10,7 +10,8 @@ import {
   Loader2,
   Radio,
   ExternalLink,
-  RefreshCw
+  RefreshCw,
+  Users
 } from 'lucide-react';
 import {
   detectSourceType,
@@ -18,6 +19,13 @@ import {
   getVimeoEmbedUrl,
   getTwitchEmbedUrl
 } from '../utils/videoUtils';
+
+const MIN_VIEWERS = 10;
+const MAX_VIEWERS = 3254;
+
+function getRandomViewers(min = MIN_VIEWERS, max = MAX_VIEWERS) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
 
 export default function UniversalPlayer({ channel }) {
   const videoRef = useRef(null);
@@ -27,9 +35,27 @@ export default function UniversalPlayer({ channel }) {
   const [isPlaying, setIsPlaying] = useState(true);
   const [isMuted, setIsMuted] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
+  const [viewerCount, setViewerCount] = useState(() => getRandomViewers());
 
   const sourceType = channel ? (channel.type || detectSourceType(channel.url)) : 'unknown';
   const isEmbed = ['youtube', 'vimeo', 'twitch', 'iframe'].includes(sourceType);
+
+  // Gera um número inicial aleatório ao trocar de canal e simula pequenas oscilações
+  useEffect(() => {
+    if (!channel?.url) return;
+
+    setViewerCount(getRandomViewers());
+
+    const interval = setInterval(() => {
+      setViewerCount((prev) => {
+        const delta = Math.floor(Math.random() * 25) - 12; // -12 a +12
+        const next = prev + delta;
+        return Math.min(MAX_VIEWERS, Math.max(MIN_VIEWERS, next));
+      });
+    }, 5000);
+
+    return () => clearInterval(interval);
+  }, [channel?.url, channel?.id, channel?.name]);
 
   useEffect(() => {
     if (!channel || !channel.url) return;
@@ -177,11 +203,15 @@ export default function UniversalPlayer({ channel }) {
       id="brasilplay-player-container"
       className="relative aspect-video w-full rounded-2xl overflow-hidden bg-black border border-white/10 shadow-2xl shadow-black/60 group"
     >
-      {/* Badge Ao Vivo + Qualidade */}
-      <div className="absolute top-4 left-4 z-20 flex items-center gap-2 pointer-events-none">
+      {/* Badge Ao Vivo + Espectadores + Qualidade */}
+      <div className="absolute top-4 left-4 z-20 flex flex-wrap items-center gap-2 pointer-events-none">
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-600/90 backdrop-blur-md text-white text-xs font-bold tracking-wider shadow-lg">
           <span className="w-2 h-2 rounded-full bg-white live-dot" />
           AO VIVO
+        </span>
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 text-white text-xs font-semibold tabular-nums">
+          <Users className="w-3.5 h-3.5 text-brand-green" />
+          {viewerCount.toLocaleString('pt-BR')} assistindo
         </span>
         <span className="px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 text-brand-yellow text-xs font-bold">
           {channel.quality || 'HD'}
