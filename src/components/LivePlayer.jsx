@@ -1,19 +1,63 @@
 import React, { useEffect, useRef } from "react";
+import Hls from "hls.js";
 import { Tv, Radio } from "lucide-react";
-import { getYouTubeEmbedUrl } from "../utils/videoUtils";
+import {
+  detectSourceType,
+  getYouTubeEmbedUrl,
+  getTwitchEmbedUrl,
+  getVimeoEmbedUrl,
+} from "../utils/videoUtils";
 
 export default function LivePlayer({ channel }) {
   const videoRef = useRef(null);
+  const hlsRef = useRef(null);
+
+  const sourceType = channel ? channel.type || detectSourceType(channel.url) : "unknown";
+  const isHls = sourceType === "hls" || (channel?.url || "").toLowerCase().includes(".m3u8");
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !channel) return;
+    if (!video || !channel || !channel.url) return;
 
-    if (channel.type === "mp4") {
+    if (hlsRef.current) {
+      hlsRef.current.destroy();
+      hlsRef.current = null;
+    }
+
+    if (isHls) {
+      if (Hls.isSupported()) {
+        const hls = new Hls({
+          enableWorker: true,
+          lowLatencyMode: true,
+          backBufferLength: 90,
+        });
+        hlsRef.current = hls;
+        hls.loadSource(channel.url);
+        hls.attachMedia(video);
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          video.play().catch(() => {
+            video.muted = true;
+            video.play().catch(() => {});
+          });
+        });
+      } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+        video.src = channel.url;
+        video.addEventListener("loadedmetadata", () => {
+          video.play().catch(() => {});
+        });
+      }
+    } else if (sourceType === "mp4") {
       video.src = channel.url;
       video.play().catch(() => {});
     }
-  }, [channel]);
+
+    return () => {
+      if (hlsRef.current) {
+        hlsRef.current.destroy();
+        hlsRef.current = null;
+      }
+    };
+  }, [channel, sourceType, isHls]);
 
   if (!channel) {
     return (
@@ -27,15 +71,31 @@ export default function LivePlayer({ channel }) {
   return (
     <div className="rounded-2xl overflow-hidden bg-[#111622] border border-white/10 shadow-2xl">
       <div className="relative aspect-video w-full bg-black">
-        {channel.type === "youtube" ? (
+        {sourceType === "youtube" ? (
           <iframe
             src={getYouTubeEmbedUrl(channel.url)}
             title={channel.name}
-            className="w-full h-full"
-            allow="autoplay; encrypted-media; picture-in-picture"
+            className="w-full h-full border-0"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
             allowFullScreen
           />
-        ) : channel.type === "mp4" ? (
+        ) : sourceType === "twitch" ? (
+          <iframe
+            src={getTwitchEmbedUrl(channel.url)}
+            title={channel.name}
+            className="w-full h-full border-0"
+            allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
+            allowFullScreen
+          />
+        ) : sourceType === "vimeo" ? (
+          <iframe
+            src={getVimeoEmbedUrl(channel.url)}
+            title={channel.name}
+            className="w-full h-full border-0"
+            allow="autoplay; fullscreen; picture-in-picture"
+            allowFullScreen
+          />
+        ) : isHls || sourceType === "mp4" ? (
           <video
             ref={videoRef}
             controls
@@ -47,8 +107,8 @@ export default function LivePlayer({ channel }) {
           <iframe
             src={channel.url}
             title={channel.name}
-            className="w-full h-full"
-            allow="autoplay; encrypted-media; picture-in-picture"
+            className="w-full h-full border-0"
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
             allowFullScreen
           />
         )}
@@ -65,7 +125,9 @@ export default function LivePlayer({ channel }) {
             {channel.category}
           </span>
         </div>
-        <span className="text-xs text-slate-400">{channel.quality || "HD"}</span>
+        <span className="text-xs text-slate-400 uppercase">
+          {sourceType} · {channel.quality || "HD"}
+        </span>
       </div>
     </div>
   );

@@ -37,8 +37,18 @@ export default function UniversalPlayer({ channel }) {
   const [retryKey, setRetryKey] = useState(0);
   const [viewerCount, setViewerCount] = useState(() => getRandomViewers());
 
-  const sourceType = channel ? (channel.type || detectSourceType(channel.url)) : 'unknown';
-  const isEmbed = ['youtube', 'vimeo', 'twitch', 'iframe'].includes(sourceType);
+  const detectedType = channel ? detectSourceType(channel.url) : 'unknown';
+  const sourceType =
+    channel?.type && channel.type !== 'unknown'
+      ? channel.type
+      : detectedType;
+
+  const isHls =
+    sourceType === 'hls' ||
+    sourceType === 'm3u8' ||
+    (channel?.url || '').toLowerCase().includes('.m3u8');
+
+  const isEmbed = ['youtube', 'vimeo', 'twitch', 'iframe'].includes(sourceType) && !isHls;
 
   // Gera um número inicial aleatório ao trocar de canal e simula pequenas oscilações
   useEffect(() => {
@@ -76,7 +86,7 @@ export default function UniversalPlayer({ channel }) {
       hlsRef.current = null;
     }
 
-    if (sourceType === 'hls' && Hls.isSupported()) {
+    if (isHls && Hls.isSupported()) {
       const hls = new Hls({
         enableWorker: true,
         lowLatencyMode: true,
@@ -115,7 +125,7 @@ export default function UniversalPlayer({ channel }) {
           }
         }
       });
-    } else if (sourceType === 'hls' && video.canPlayType('application/vnd.apple.mpegurl')) {
+    } else if (isHls && video.canPlayType('application/vnd.apple.mpegurl')) {
       video.src = channel.url;
       video.addEventListener('loadedmetadata', () => {
         setLoading(false);
@@ -140,7 +150,7 @@ export default function UniversalPlayer({ channel }) {
         hlsRef.current = null;
       }
     };
-  }, [channel, sourceType, isEmbed, retryKey]);
+  }, [channel, isHls, isEmbed, retryKey]);
 
   const togglePlay = () => {
     const v = videoRef.current;
@@ -217,7 +227,7 @@ export default function UniversalPlayer({ channel }) {
           {channel.quality || 'HD'}
         </span>
         <span className="hidden sm:inline-block px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 text-slate-200 text-xs font-medium uppercase">
-          {sourceType}
+          {isHls ? 'hls / m3u8' : sourceType}
         </span>
       </div>
 

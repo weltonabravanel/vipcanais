@@ -209,7 +209,7 @@ export default function AddChannelModal({
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Ex: ESPN HD, Canal YouTube..."
+                  placeholder="Ex: ESPN HD, Canal YouTube, Live Twitch..."
                   className="w-full px-3.5 py-2.5 rounded-xl bg-[#080B11] border border-white/10 text-white text-sm placeholder:text-slate-500 focus:outline-none focus:border-brand-green transition"
                 />
               </div>
@@ -225,7 +225,7 @@ export default function AddChannelModal({
                     required
                     value={url}
                     onChange={(e) => setUrl(e.target.value)}
-                    placeholder="https://.../playlist.m3u8 ou link YouTube/MP4"
+                    placeholder="https://.../live.m3u8, YouTube, Twitch ou MP4"
                     className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-[#080B11] border border-white/10 text-white text-sm placeholder:text-slate-500 focus:outline-none focus:border-brand-green transition"
                   />
                 </div>
