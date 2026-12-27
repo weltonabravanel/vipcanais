@@ -1,6 +1,61 @@
 export const DEFAULT_CHANNELS = [
 
-
+    
+    {
+    "id": "ch-globonews-1080p",
+    "name": "GloboNews (1080p)",
+    "category": "Variedades",
+    "country": "BR",
+    "quality": "FHD",
+    "logo": "https://i.imgur.com/3yZyaCm.png",
+    "url": "http://79.127.238.228:14093?checkedby:iptvcat.net",
+    "type": "hls",
+    "description": "Transmissão ao vivo de GloboNews (1080p)."
+  },
+  {
+    "id": "ch-globoplay-novelas-1080p",
+    "name": "Globoplay Novelas (1080p)",
+    "category": "Variedades",
+    "country": "BR",
+    "quality": "FHD",
+    "logo": "https://i.ibb.co/m5TBCDL2/Globoplay-Novelas-1.png",
+    "url": "http://79.127.238.228:14455?checkedby:iptvcat.net",
+    "type": "hls",
+    "description": "Transmissão ao vivo de Globoplay Novelas (1080p)."
+  },
+  {
+    "id": "ch-globoplay-novelas-1080p",
+    "name": "Globoplay Novelas (1080p)",
+    "category": "Variedades",
+    "country": "BR",
+    "quality": "FHD",
+    "logo": "",
+    "url": "http://79.127.238.228:14455/VIVA.ts?checkedby:iptvcat.net",
+    "type": "hls",
+    "description": "Transmissão ao vivo de Globoplay Novelas (1080p)."
+  },
+  {
+    "id": "ch-tv-globo-brasilia-1080p",
+    "name": "TV Globo Brasilia (1080p)",
+    "category": "Variedades",
+    "country": "BR",
+    "quality": "FHD",
+    "logo": "",
+    "url": "http://79.127.238.228:14173?checkedby:iptvcat.net",
+    "type": "hls",
+    "description": "Transmissão ao vivo de TV Globo Brasilia (1080p)."
+  },
+  {
+    "id": "ch-tv-globo-sao-paulo-720p",
+    "name": "TV Globo Sao Paulo (720p)",
+    "category": "Variedades",
+    "country": "BR",
+    "quality": "HD",
+    "logo": "",
+    "url": "https://cdn-6.nxplay.com.br/GLOBO_SP_TK/index.m3u8?checkedby:iptvcat.net",
+    "type": "hls",
+    "description": "Transmissão ao vivo de TV Globo Sao Paulo (720p)."
+  },
    {
     "id": "ch-rede-minas-720p",
     "name": "Rede Minas (720p)",
