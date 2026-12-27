@@ -35,15 +35,44 @@ import { DEFAULT_CHANNELS, CATEGORIES } from './data/defaultChannels';
 const STORAGE_KEY_CUSTOM = 'brasilplay_custom_channels_v1';
 const STORAGE_KEY_FAVS = 'brasilplay_favorite_ids_v1';
 
+// Normaliza texto: remove acentos, converte para minúsculas e limpa espaços extras
+const normalizeText = (value = '') =>
+  String(value)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+
+// Extrai frases exatas entre aspas e palavras individuais da busca
+const parseSearchQuery = (rawQuery) => {
+  const normalized = normalizeText(rawQuery);
+  if (!normalized) return { exactPhrases: [], terms: [], rawNormalized: '' };
+
+  const exactPhrases = [];
+  const remaining = normalized.replace(/"([^"]+)"/g, (_, phrase) => {
+    const clean = phrase.trim();
+    if (clean) exactPhrases.push(clean);
+    return ' ';
+  });
+
+  const terms = remaining
+    .split(' ')
+    .map((t) => t.trim())
+    .filter(Boolean);
+
+  return { exactPhrases, terms, rawNormalized: normalized };
+};
+
 // Mapeia ícones para as categorias no estilo portal (CXTV)
 const getCategoryIcon = (category) => {
-  const name = (category || '').toLowerCase();
+  const name = normalizeText(category);
   if (name.includes('todos')) return Tv;
   if (name.includes('meus')) return FolderHeart;
-  if (name.includes('notícia') || name.includes('noticia') || name.includes('jornal')) return Newspaper;
+  if (name.includes('noticia') || name.includes('jornal')) return Newspaper;
   if (name.includes('esporte')) return Trophy;
-  if (name.includes('filme') || name.includes('série') || name.includes('serie') || name.includes('cinema')) return Film;
-  if (name.includes('música') || name.includes('musica') || name.includes('rádio') || name.includes('radio')) return Music;
+  if (name.includes('filme') || name.includes('serie') || name.includes('cinema')) return Film;
+  if (name.includes('musica') || name.includes('radio')) return Music;
   if (name.includes('infantil') || name.includes('desenho') || name.includes('kids')) return Baby;
   if (name.includes('educa') || name.includes('document')) return BookOpen;
   if (name.includes('variedade') || name.includes('entreten')) return Star;
@@ -124,18 +153,58 @@ export default function App() {
     }
   };
 
+  // Busca inteligente, global e exata (ignora acentos, suporta múltiplas palavras e aspas "frase exata")
   const filteredChannels = useMemo(() => {
-    return allChannels.filter((ch) => {
-      const matchesSearch =
-        ch.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (ch.category || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (ch.description || '').toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesCategory =
-        selectedCategory === 'Todos' ||
-        (selectedCategory === 'Meus Canais' ? ch.isCustom : ch.category === selectedCategory);
-      const matchesFav = !showFavoritesOnly || favorites.includes(ch.id);
-      return matchesSearch && matchesCategory && matchesFav;
-    });
+    const { exactPhrases, terms, rawNormalized } = parseSearchQuery(searchQuery);
+    const isSearching = rawNormalized.length > 0;
+
+    const results = allChannels
+      .map((ch) => {
+        // Quando há uma busca digitada, pesquisa em TODOS os canais (global)
+        if (!isSearching) {
+          const matchesCategory =
+            selectedCategory === 'Todos' ||
+            (selectedCategory === 'Meus Canais' ? ch.isCustom : ch.category === selectedCategory);
+          const matchesFav = !showFavoritesOnly || favorites.includes(ch.id);
+          if (!matchesCategory || !matchesFav) return null;
+          return { channel: ch, score: 0 };
+        }
+
+        const normName = normalizeText(ch.name);
+        const normCategory = normalizeText(ch.category);
+        const normDesc = normalizeText(ch.description);
+        const normQuality = normalizeText(ch.quality);
+        const normUrl = normalizeText(ch.url);
+        const searchableText = [normName, normCategory, normDesc, normQuality, normUrl]
+          .filter(Boolean)
+          .join(' ');
+
+        // Verifica frases exatas entre aspas
+        const matchesPhrases = exactPhrases.every((phrase) => searchableText.includes(phrase));
+        if (!matchesPhrases) return null;
+
+        // Verifica se todas as palavras digitadas existem no canal
+        const matchesTerms = terms.every((term) => searchableText.includes(term));
+        if (!matchesTerms) return null;
+
+        // Pontuação para ordenar os resultados mais exatos primeiro
+        let score = 0;
+        const cleanFullQuery = [...exactPhrases, ...terms].join(' ').trim();
+        if (normName === cleanFullQuery) score += 100;
+        else if (normName.startsWith(cleanFullQuery)) score += 60;
+        else if (normName.includes(cleanFullQuery)) score += 40;
+        if (normCategory.includes(cleanFullQuery)) score += 20;
+        if (normDesc.includes(cleanFullQuery)) score += 10;
+
+        return { channel: ch, score };
+      })
+      .filter(Boolean);
+
+    if (isSearching) {
+      results.sort((a, b) => b.score - a.score);
+    }
+
+    return results.map((item) => item.channel);
   }, [allChannels, searchQuery, selectedCategory, showFavoritesOnly, favorites]);
 
   const getCategoryCount = (cat) => {
@@ -170,6 +239,14 @@ export default function App() {
     }
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);
+  };
+
+  const handleSearchKeyDown = (e) => {
+    if (e.key === 'Enter' && filteredChannels.length > 0) {
+      handleSelectChannel(filteredChannels[0], true);
+    } else if (e.key === 'Escape') {
+      setSearchQuery('');
+    }
   };
 
   return (
@@ -221,7 +298,8 @@ export default function App() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Pesquisar canal, rede de TV, notícia, esporte..."
+              onKeyDown={handleSearchKeyDown}
+              placeholder='Pesquisar exatamente (ex: SBT, "TV Cultura", notícias, HD)...'
               className="w-full pl-10 pr-24 py-2 rounded-lg bg-[#121826] border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-brand-green focus:ring-1 focus:ring-brand-green/40 transition"
             />
             {searchQuery && (
@@ -282,7 +360,7 @@ export default function App() {
           <nav className="space-y-1 flex-1">
             {CATEGORIES.map((cat) => {
               const Icon = getCategoryIcon(cat);
-              const isSelected = selectedCategory === cat && !showFavoritesOnly;
+              const isSelected = selectedCategory === cat && !showFavoritesOnly && !searchQuery.trim();
               const count = getCategoryCount(cat);
               return (
                 <button
@@ -290,6 +368,7 @@ export default function App() {
                   onClick={() => {
                     setSelectedCategory(cat);
                     setShowFavoritesOnly(false);
+                    setSearchQuery('');
                   }}
                   className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-semibold transition ${
                     isSelected
@@ -345,13 +424,14 @@ export default function App() {
               <div className="space-y-1 overflow-y-auto flex-1">
                 {CATEGORIES.map((cat) => {
                   const Icon = getCategoryIcon(cat);
-                  const isSelected = selectedCategory === cat && !showFavoritesOnly;
+                  const isSelected = selectedCategory === cat && !showFavoritesOnly && !searchQuery.trim();
                   return (
                     <button
                       key={cat}
                       onClick={() => {
                         setSelectedCategory(cat);
                         setShowFavoritesOnly(false);
+                        setSearchQuery('');
                         setIsMobileMenuOpen(false);
                       }}
                       className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-semibold ${
@@ -382,9 +462,18 @@ export default function App() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Pesquisar canais ao vivo..."
-              className="w-full pl-10 pr-4 py-2.5 rounded-lg bg-[#121826] border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-brand-green"
+              onKeyDown={handleSearchKeyDown}
+              placeholder='Pesquisar canal, "frase exata"...'
+              className="w-full pl-10 pr-20 py-2.5 rounded-lg bg-[#121826] border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-brand-green"
             />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 hover:text-white"
+              >
+                Limpar
+              </button>
+            )}
           </div>
 
           {/* Seção do Player + Guia de Zapping Rápido */}
@@ -518,7 +607,7 @@ export default function App() {
                   <div className="flex items-center gap-2">
                     <Layers className="w-4 h-4 text-brand-green" />
                     <h2 className="text-xs font-extrabold uppercase tracking-wider text-white">
-                      No Ar Agora
+                      {searchQuery.trim() ? 'Resultados da Busca' : 'No Ar Agora'}
                     </h2>
                   </div>
                   <span className="text-[11px] font-semibold text-slate-400">
@@ -583,7 +672,7 @@ export default function App() {
 
                   {filteredChannels.length === 0 && (
                     <div className="py-12 text-center text-slate-500 text-xs">
-                      Nenhum canal encontrado para este filtro.
+                      Nenhum canal encontrado para "{searchQuery}".
                     </div>
                   )}
                 </div>
@@ -599,9 +688,10 @@ export default function App() {
                 onClick={() => {
                   setSelectedCategory(cat);
                   setShowFavoritesOnly(false);
+                  setSearchQuery('');
                 }}
                 className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition ${
-                  selectedCategory === cat && !showFavoritesOnly
+                  selectedCategory === cat && !showFavoritesOnly && !searchQuery.trim()
                     ? 'bg-brand-green text-black border-brand-green'
                     : 'bg-[#0D131F] text-slate-300 border-white/10'
                 }`}
@@ -617,7 +707,9 @@ export default function App() {
               <div className="flex items-center gap-2.5">
                 <div className="w-1 h-5 rounded-full bg-brand-green" />
                 <h2 className="text-base sm:text-lg font-extrabold text-white">
-                  {showFavoritesOnly
+                  {searchQuery.trim()
+                    ? `Resultados para: "${searchQuery.trim()}"`
+                    : showFavoritesOnly
                     ? 'Meus Canais Favoritos'
                     : selectedCategory === 'Todos'
                     ? 'Todos os Canais ao Vivo'
