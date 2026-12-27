@@ -29,7 +29,7 @@ export const DEFAULT_CHANNELS = [
     "category": "Variedades",
     "country": "BR",
     "quality": "FHD",
-    "logo": "",
+    "logo": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTf25sXEJ58uj5ZrnJZDcqOdo14_qdcZVNb2eXsus4pCw&s=10",
     "url": "http://79.127.238.228:14455/VIVA.ts?checkedby:iptvcat.net",
     "type": "hls",
     "description": "Transmissão ao vivo de Globoplay Novelas (1080p)."
@@ -40,7 +40,7 @@ export const DEFAULT_CHANNELS = [
     "category": "Variedades",
     "country": "BR",
     "quality": "FHD",
-    "logo": "",
+    "logo": "https://static.wikia.nocookie.net/logopedia/images/3/35/TVGlobo2025.png/revision/latest?cb=20250403003551",
     "url": "http://79.127.238.228:14173?checkedby:iptvcat.net",
     "type": "hls",
     "description": "Transmissão ao vivo de TV Globo Brasilia (1080p)."
@@ -51,7 +51,7 @@ export const DEFAULT_CHANNELS = [
     "category": "Variedades",
     "country": "BR",
     "quality": "HD",
-    "logo": "",
+    "logo": "https://static.wikia.nocookie.net/logopedia/images/3/35/TVGlobo2025.png/revision/latest?cb=20250403003551",
     "url": "https://cdn-6.nxplay.com.br/GLOBO_SP_TK/index.m3u8?checkedby:iptvcat.net",
     "type": "hls",
     "description": "Transmissão ao vivo de TV Globo Sao Paulo (720p)."
