@@ -7,9 +7,137 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+    <!-- Estilos do Loading Inline (carregamento instantâneo) -->
+    <style>
+      body.loading-active {
+        overflow: hidden;
+      }
+
+      #app-loader {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        background-color: #080B11;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        font-family: 'Inter', sans-serif;
+        transition: opacity 0.5s ease, visibility 0.5s ease;
+      }
+
+      #app-loader.fade-out {
+        opacity: 0;
+        visibility: hidden;
+      }
+
+      .loader-logo {
+        font-size: 1.75rem;
+        font-weight: 800;
+        letter-spacing: -0.025em;
+        color: #ffffff;
+        margin-bottom: 1.5rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+
+      .loader-logo span {
+        color: #00E676;
+      }
+
+      .loader-spinner {
+        width: 48px;
+        height: 48px;
+        border: 3px solid rgba(0, 230, 118, 0.15);
+        border-top-color: #00E676;
+        border-radius: 50%;
+        animation: bp-spin 0.85s linear infinite;
+        margin-bottom: 1.25rem;
+      }
+
+      .loader-bar-track {
+        width: 180px;
+        height: 4px;
+        background: rgba(255, 255, 255, 0.08);
+        border-radius: 999px;
+        overflow: hidden;
+        margin-bottom: 0.75rem;
+      }
+
+      .loader-bar-fill {
+        width: 40%;
+        height: 100%;
+        background: #00E676;
+        border-radius: 999px;
+        box-shadow: 0 0 12px rgba(0, 230, 118, 0.6);
+        animation: bp-progress 1.4s ease-in-out infinite;
+      }
+
+      .loader-text {
+        font-size: 0.8125rem;
+        font-weight: 500;
+        color: rgba(255, 255, 255, 0.55);
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+
+      @keyframes bp-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      @keyframes bp-progress {
+        0% {
+          transform: translateX(-100%);
+        }
+        100% {
+          transform: translateX(350%);
+        }
+      }
+    </style>
   </head>
-  <body class="bg-[#080B11] text-white antialiased selection:bg-[#00E676] selection:text-black">
+  <body class="bg-[#080B11] text-white antialiased selection:bg-[#00E676] selection:text-black loading-active">
+    <!-- Tela de Loading -->
+    <div id="app-loader" role="status" aria-label="Carregando página">
+      <div class="loader-logo">
+        Brasil<span>Play</span> IPTV
+      </div>
+      <div class="loader-spinner"></div>
+      <div class="loader-bar-track">
+        <div class="loader-bar-fill"></div>
+      </div>
+      <div class="loader-text">Carregando canais ao vivo...</div>
+    </div>
+
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
+
+    <!-- Controle de saída do Loading -->
+    <script>
+      (function () {
+        function hideLoader() {
+          const loader = document.getElementById('app-loader');
+          if (!loader || loader.classList.contains('fade-out')) return;
+
+          loader.classList.add('fade-out');
+          document.body.classList.remove('loading-active');
+
+          setTimeout(function () {
+            loader.remove();
+          }, 500);
+        }
+
+        // Esconde assim que todos os recursos da página terminarem de carregar
+        window.addEventListener('load', function () {
+          setTimeout(hideLoader, 300); // pequeno delay para suavizar a transição
+        });
+
+        // Segurança: evita que o loading fique travado caso algum recurso externo falhe
+        setTimeout(hideLoader, 6000);
+      })();
+    </script>
   </body>
 </html>
