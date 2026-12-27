@@ -1,4 +1,11 @@
-import React, { useState, useEffect, useMemo, useRef, useCallback, useDeferredValue } from 'react';
+import React, {
+  useState,
+  useEffect,
+  useMemo,
+  useRef,
+  useCallback,
+  useDeferredValue
+} from 'react';
 import {
   Tv,
   Search,
@@ -41,30 +48,87 @@ const normalizeText = (value = '') =>
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
+    .replace(/[^a-z0-9/.:"-]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 
-// Extrai frases exatas entre aspas e palavras individuais da busca
+// Extrai o caminho (pathname) e segmentos de uma URL/caminho para busca correspondente
+const extractPathInfo = (rawUrl = '') => {
+  const value = String(rawUrl || '').trim();
+  if (!value) return { pathText: '', segments: [] };
+
+  let pathPart = value;
+  try {
+    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(value)) {
+      const parsed = new URL(value);
+      pathPart = `${parsed.hostname}${parsed.pathname}${parsed.search}`;
+    }
+  } catch {
+    pathPart = value;
+  }
+
+  const normalizedPath = pathPart
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
+  const segments = normalizedPath
+    .split(/[/?#=&._-]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  return { pathText: normalizedPath, segments };
+};
+
+// Extrai frases exatas entre aspas e palavras/caminhos individuais da busca
 const parseSearchQuery = (rawQuery) => {
-  const normalized = normalizeText(rawQuery);
-  if (!normalized) return { exactPhrases: [], terms: [], rawNormalized: '' };
+  const raw = String(rawQuery || '').trim();
+  if (!raw) {
+    return { exactPhrases: [], terms: [], pathTerms: [], rawNormalized: '', cleanFullQuery: '' };
+  }
 
   const exactPhrases = [];
-  const remaining = normalized.replace(/"([^"]+)"/g, (_, phrase) => {
-    const clean = phrase.trim();
+  const withoutQuotes = raw.replace(/"([^"]+)"/g, (_, phrase) => {
+    const clean = normalizeText(phrase);
     if (clean) exactPhrases.push(clean);
     return ' ';
   });
 
-  const terms = remaining
-    .split(' ')
-    .map((t) => t.trim())
-    .filter(Boolean);
+  const normalizedRemaining = normalizeText(withoutQuotes);
+  const terms = normalizedRemaining
+    ? normalizedRemaining
+        .split(' ')
+        .map((t) => t.trim())
+        .filter(Boolean)
+    : [];
 
-  return { exactPhrases, terms, rawNormalized: normalized };
+  const pathTerms = terms.filter((t) => t.includes('/') || t.includes('.'));
+  const rawNormalized = normalizeText(raw);
+  const cleanFullQuery = [...exactPhrases, ...terms].join(' ').trim();
+
+  return { exactPhrases, terms, pathTerms, rawNormalized, cleanFullQuery };
 };
 
-// Mapeia ícones para as categorias no estilo portal (CXTV)
+const readStorageArray = (key) => {
+  try {
+    const saved = localStorage.getItem(key);
+    if (!saved) return [];
+    const parsed = JSON.parse(saved);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeStorageArray = (key, value) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (e) {
+    console.error(`Erro ao salvar ${key}:`, e);
+  }
+};
+
+// Mapeia ícones para as categorias no estilo portal
 const getCategoryIcon = (category) => {
   const name = normalizeText(category);
   if (name.includes('todos')) return Tv;
@@ -79,7 +143,7 @@ const getCategoryIcon = (category) => {
   return Flame;
 };
 
-// Componente de Logo da Emissora com fallback automático (evita ícone quebrado)
+// Componente de Logo da Emissora com fallback automático
 const ChannelLogo = React.memo(function ChannelLogo({
   src,
   alt,
@@ -108,7 +172,7 @@ const ChannelLogo = React.memo(function ChannelLogo({
   );
 });
 
-// Card memoizado para evitar re-renderizações desnecessárias na grade
+// Card memoizado para a grade principal abaixo do player
 const ChannelCard = React.memo(function ChannelCard({
   ch,
   isActive,
@@ -119,14 +183,21 @@ const ChannelCard = React.memo(function ChannelCard({
 }) {
   return (
     <div
+      role="button"
+      tabIndex={0}
       onClick={() => onSelect(ch, true)}
-      className={`group rounded-xl overflow-hidden bg-[#0D131F] border cursor-pointer transition-all duration-200 flex flex-col hover:-translate-y-0.5 hover:border-brand-green/50 ${
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSelect(ch, true);
+        }
+      }}
+      className={`group rounded-xl overflow-hidden bg-[#0D131F] border cursor-pointer transition-all duration-200 flex flex-col hover:-translate-y-0.5 hover:border-brand-green/50 focus:outline-none focus:ring-2 focus:ring-brand-green/60 ${
         isActive
           ? 'border-brand-green ring-1 ring-brand-green/60 shadow-lg shadow-brand-green/10'
           : 'border-white/10'
       }`}
     >
-      {/* Thumbnail / Logo do Canal */}
       <div className="aspect-video bg-gradient-to-br from-[#06090E] to-[#111827] relative flex items-center justify-center p-4 overflow-hidden">
         <ChannelLogo
           src={ch.logo}
@@ -135,27 +206,24 @@ const ChannelCard = React.memo(function ChannelCard({
           iconClassName="w-8 h-8 text-brand-green/80"
         />
 
-        {/* Selo AO VIVO */}
         <span className="absolute top-2 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-600/95 text-white text-[9px] font-extrabold uppercase tracking-wider shadow">
           <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
           AO VIVO
         </span>
 
-        {/* Qualidade */}
         <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/80 text-brand-yellow text-[9px] font-bold uppercase border border-white/10">
           {ch.quality || 'HD'}
         </span>
 
-        {/* Overlay de Play no Hover */}
         <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
           <div className="w-10 h-10 rounded-full bg-brand-green text-black flex items-center justify-center shadow-lg">
             <Play className="w-5 h-5 fill-black ml-0.5" />
           </div>
         </div>
 
-        {/* Ações Rápidas (Favorito / Excluir) */}
         <div className="absolute top-1.5 right-1.5 flex items-center gap-1 z-10">
           <button
+            type="button"
             onClick={(e) => onToggleFavorite(ch.id, e)}
             className="p-1.5 rounded-md bg-black/60 hover:bg-black text-white transition"
             title={isFav ? 'Remover dos favoritos' : 'Favoritar'}
@@ -164,6 +232,7 @@ const ChannelCard = React.memo(function ChannelCard({
           </button>
           {ch.isCustom && (
             <button
+              type="button"
               onClick={(e) => onDeleteCustom(ch.id, e)}
               className="p-1.5 rounded-md bg-black/60 hover:bg-red-600 text-white transition"
               title="Remover canal personalizado"
@@ -174,7 +243,6 @@ const ChannelCard = React.memo(function ChannelCard({
         </div>
       </div>
 
-      {/* Info do Card */}
       <div className="p-3 flex-1 flex flex-col justify-between">
         <div>
           <h3
@@ -192,46 +260,42 @@ const ChannelCard = React.memo(function ChannelCard({
 });
 
 export default function App() {
-  const [customChannels, setCustomChannels] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_CUSTOM);
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
-
-  const [favorites, setFavorites] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY_FAVS);
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [customChannels, setCustomChannels] = useState(() => readStorageArray(STORAGE_KEY_CUSTOM));
+  const [favorites, setFavorites] = useState(() => readStorageArray(STORAGE_KEY_FAVS));
 
   const desktopSearchRef = useRef(null);
   const mobileSearchRef = useRef(null);
   const sidebarResultsRef = useRef(null);
+  const shareTimeoutRef = useRef(null);
 
   const allChannels = useMemo(() => {
-    return [...customChannels, ...DEFAULT_CHANNELS];
+    const seen = new Set();
+    const merged = [];
+    for (const ch of [...customChannels, ...DEFAULT_CHANNELS]) {
+      if (!ch || !ch.id || seen.has(ch.id)) continue;
+      seen.add(ch.id);
+      merged.push(ch);
+    }
+    return merged;
   }, [customChannels]);
 
-  // Pré-indexação dos canais para busca instantânea
+  // Pré-indexação rápida para busca instantânea por nome, categoria, descrição e caminho
   const indexedChannels = useMemo(() => {
     return allChannels.map((ch) => {
       const normName = normalizeText(ch.name);
       const normCategory = normalizeText(ch.category);
       const normDesc = normalizeText(ch.description);
       const normQuality = normalizeText(ch.quality);
-      const normUrl = normalizeText(ch.url);
+      const { pathText, segments } = extractPathInfo(ch.url);
+
       return {
         channel: ch,
         normName,
         normCategory,
         normDesc,
-        searchableText: [normName, normCategory, normDesc, normQuality, normUrl]
+        pathText,
+        segmentsSet: new Set(segments),
+        searchableText: [normName, normCategory, normDesc, normQuality, pathText]
           .filter(Boolean)
           .join(' ')
       };
@@ -247,12 +311,12 @@ export default function App() {
     };
     for (let i = 0; i < allChannels.length; i++) {
       const cat = allChannels[i].category;
-      counts[cat] = (counts[cat] || 0) + 1;
+      if (cat) counts[cat] = (counts[cat] || 0) + 1;
     }
     return counts;
   }, [allChannels, customChannels.length]);
 
-  const [activeChannel, setActiveChannel] = useState(allChannels[0] || null);
+  const [activeChannelId, setActiveChannelId] = useState(() => allChannels[0]?.id ?? null);
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const [selectedCategory, setSelectedCategory] = useState('Todos');
@@ -262,7 +326,25 @@ export default function App() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
-  // Atualiza a busca, garantindo que o painel lateral esteja visível
+  const activeChannel = useMemo(() => {
+    if (!allChannels.length) return null;
+    return allChannels.find((c) => c.id === activeChannelId) || allChannels[0];
+  }, [allChannels, activeChannelId]);
+
+  useEffect(() => {
+    writeStorageArray(STORAGE_KEY_CUSTOM, customChannels);
+  }, [customChannels]);
+
+  useEffect(() => {
+    writeStorageArray(STORAGE_KEY_FAVS, favorites);
+  }, [favorites]);
+
+  useEffect(() => {
+    return () => {
+      if (shareTimeoutRef.current) clearTimeout(shareTimeoutRef.current);
+    };
+  }, []);
+
   const handleSearchChange = useCallback((value) => {
     setSearchQuery(value);
     if (value.trim().length > 0) {
@@ -270,28 +352,12 @@ export default function App() {
     }
   }, []);
 
-  // Volta a rolagem dos Resultados da Busca lateral para o topo ao pesquisar
+  // Volta a rolagem da busca lateral para o topo ao alterar filtros/busca
   useEffect(() => {
     if (sidebarResultsRef.current) {
       sidebarResultsRef.current.scrollTop = 0;
     }
   }, [deferredSearchQuery, selectedCategory, showFavoritesOnly]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY_CUSTOM, JSON.stringify(customChannels));
-    } catch (e) {
-      console.error('Erro ao salvar canais:', e);
-    }
-  }, [customChannels]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY_FAVS, JSON.stringify(favorites));
-    } catch (e) {
-      console.error('Erro ao salvar favoritos:', e);
-    }
-  }, [favorites]);
 
   const toggleFavorite = useCallback((id, e) => {
     e?.stopPropagation();
@@ -301,44 +367,57 @@ export default function App() {
   }, []);
 
   const handleAddChannel = useCallback((channel) => {
-    setCustomChannels((prev) => [channel, ...prev]);
-    setActiveChannel(channel);
+    if (!channel) return;
+    const normalizedChannel = { ...channel, isCustom: true };
+    setCustomChannels((prev) => [normalizedChannel, ...prev.filter((c) => c.id !== normalizedChannel.id)]);
+    setActiveChannelId(normalizedChannel.id);
+    setSelectedCategory('Todos');
+    setShowFavoritesOnly(false);
   }, []);
 
   const handleImportChannels = useCallback((imported) => {
-    setCustomChannels((prev) => [...imported, ...prev]);
-    if (imported.length > 0) setActiveChannel(imported[0]);
+    if (!Array.isArray(imported) || imported.length === 0) return;
+    const normalizedImported = imported.map((ch, idx) => ({
+      ...ch,
+      id: ch.id || `m3u-${Date.now()}-${idx}`,
+      isCustom: true
+    }));
+    const importedIds = new Set(normalizedImported.map((c) => c.id));
+    setCustomChannels((prev) => [
+      ...normalizedImported,
+      ...prev.filter((c) => !importedIds.has(c.id))
+    ]);
+    setActiveChannelId(normalizedImported[0].id);
+    setSelectedCategory('Todos');
+    setShowFavoritesOnly(false);
   }, []);
 
-  const handleDeleteCustom = useCallback(
-    (id, e) => {
-      e.stopPropagation();
-      setCustomChannels((prev) => prev.filter((c) => c.id !== id));
-      setActiveChannel((current) => {
-        if (current?.id === id) {
-          const remaining = allChannels.filter((c) => c.id !== id);
-          return remaining[0] || null;
-        }
-        return current;
-      });
-    },
-    [allChannels]
-  );
+  const handleDeleteCustom = useCallback((id, e) => {
+    e?.stopPropagation();
+    setCustomChannels((prev) => prev.filter((c) => c.id !== id));
+    setFavorites((prev) => prev.filter((favId) => favId !== id));
+    setActiveChannelId((currentId) => (currentId === id ? null : currentId));
+  }, []);
 
-  // Busca da barra superior: quando o usuário digita, pesquisa em TODOS os canais
+  // Busca unificada (alimenta tanto a busca lateral quanto a grade inferior)
   const filteredChannels = useMemo(() => {
-    const { exactPhrases, terms, rawNormalized } = parseSearchQuery(deferredSearchQuery);
+    const { exactPhrases, terms, rawNormalized, cleanFullQuery } =
+      parseSearchQuery(deferredSearchQuery);
     const isSearching = rawNormalized.length > 0;
-    const cleanFullQuery = [...exactPhrases, ...terms].join(' ').trim();
     const normSelectedCategory = normalizeText(selectedCategory);
 
     const results = [];
 
     for (let i = 0; i < indexedChannels.length; i++) {
       const item = indexedChannels[i];
-      const { channel, searchableText, normName, normCategory, normDesc } = item;
+      const { channel, searchableText, normName, normCategory, normDesc, pathText, segmentsSet } =
+        item;
 
-      // Só restringe por categoria/favoritos quando NÃO estiver digitando uma busca
+      if (showFavoritesOnly && !favoritesSet.has(channel.id)) {
+        continue;
+      }
+
+      // Quando não há busca digitada, aplica filtro de categoria normalmente
       if (!isSearching) {
         const matchesCategory =
           selectedCategory === 'Todos' ||
@@ -347,41 +426,61 @@ export default function App() {
             : normCategory === normSelectedCategory);
 
         if (!matchesCategory) continue;
-        if (showFavoritesOnly && !favoritesSet.has(channel.id)) continue;
-
-        results.push({ channel, score: 0 });
+        results.push({ channel, score: 0, originalIndex: i });
         continue;
       }
 
-      let ok = true;
+      // Valida frases exatas
+      let matchesAll = true;
       for (let p = 0; p < exactPhrases.length; p++) {
-        if (!searchableText.includes(exactPhrases[p])) {
-          ok = false;
+        const phrase = exactPhrases[p];
+        if (!searchableText.includes(phrase) && !pathText.includes(phrase)) {
+          matchesAll = false;
           break;
         }
       }
-      if (!ok) continue;
+      if (!matchesAll) continue;
 
+      // Valida termos e caminhos correspondentes
       for (let t = 0; t < terms.length; t++) {
-        if (!searchableText.includes(terms[t])) {
-          ok = false;
+        const term = terms[t];
+        const inText = searchableText.includes(term);
+        const inPath = pathText.includes(term) || segmentsSet.has(term);
+        if (!inText && !inPath) {
+          matchesAll = false;
           break;
         }
       }
-      if (!ok) continue;
+      if (!matchesAll) continue;
 
       let score = 0;
-      if (normName === cleanFullQuery) score += 100;
-      else if (normName.startsWith(cleanFullQuery)) score += 60;
-      else if (normName.includes(cleanFullQuery)) score += 40;
-      if (normCategory.includes(cleanFullQuery)) score += 20;
-      if (normDesc.includes(cleanFullQuery)) score += 10;
+      if (cleanFullQuery) {
+        if (normName === cleanFullQuery) score += 140;
+        else if (normName.startsWith(cleanFullQuery)) score += 95;
+        else if (normName.includes(cleanFullQuery)) score += 65;
 
-      results.push({ channel, score });
+        if (segmentsSet.has(cleanFullQuery)) score += 55;
+        else if (pathText.includes(cleanFullQuery)) score += 35;
+
+        if (normCategory.includes(cleanFullQuery)) score += 25;
+        if (normDesc.includes(cleanFullQuery)) score += 12;
+      }
+
+      // Leve bônus para categoria selecionada quando o usuário busca algo genérico
+      if (
+        selectedCategory !== 'Todos' &&
+        (selectedCategory === 'Meus Canais'
+          ? Boolean(channel.isCustom)
+          : normCategory === normSelectedCategory)
+      ) {
+        score += 15;
+      }
+
+      results.push({ channel, score, originalIndex: i });
     }
 
     if (isSearching) {
-      results.sort((a, b) => b.score - a.score);
+      results.sort((a, b) => b.score - a.score || a.originalIndex - b.originalIndex);
     }
 
     return results.map((r) => r.channel);
@@ -391,6 +490,9 @@ export default function App() {
     const trimmedQuery = deferredSearchQuery.trim();
     const normCategory = normalizeText(selectedCategory);
 
+    if (trimmedQuery && showFavoritesOnly) {
+      return `Favoritos para "${trimmedQuery}"`;
+    }
     if (trimmedQuery) {
       return `Resultados para "${trimmedQuery}"`;
     }
@@ -403,11 +505,12 @@ export default function App() {
     if (normCategory === 'direitos') {
       return 'Resultados para direitos';
     }
-    return `Resultados para ${normCategory}`;
+    return `Resultados para ${selectedCategory}`;
   }, [deferredSearchQuery, selectedCategory, showFavoritesOnly]);
 
   const handleSelectChannel = useCallback((ch, scrollToTop = false) => {
-    setActiveChannel(ch);
+    if (!ch) return;
+    setActiveChannelId(ch.id);
     if (scrollToTop) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -415,23 +518,33 @@ export default function App() {
 
   const handlePrevNext = useCallback(
     (direction) => {
-      if (!filteredChannels.length || !activeChannel) return;
-      const currentIndex = filteredChannels.findIndex((c) => c.id === activeChannel.id);
-      if (currentIndex === -1) {
-        setActiveChannel(filteredChannels[0]);
+      const list = filteredChannels.length ? filteredChannels : allChannels;
+      if (!list.length) return;
+
+      if (!activeChannel) {
+        setActiveChannelId(list[0].id);
         return;
       }
-      const nextIndex = (currentIndex + direction + filteredChannels.length) % filteredChannels.length;
-      setActiveChannel(filteredChannels[nextIndex]);
+
+      const currentIndex = list.findIndex((c) => c.id === activeChannel.id);
+      if (currentIndex === -1) {
+        setActiveChannelId(list[0].id);
+        return;
+      }
+
+      const nextIndex = (currentIndex + direction + list.length) % list.length;
+      setActiveChannelId(list[nextIndex].id);
     },
-    [filteredChannels, activeChannel]
+    [filteredChannels, allChannels, activeChannel]
   );
 
   // Atalhos globais de teclado: "/" ou Ctrl+K busca | ← / → zapping rápido
   useEffect(() => {
     const onKeyDown = (e) => {
-      const tag = e.target.tagName;
-      const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || e.target.isContentEditable;
+      const target = e.target;
+      const tag = target?.tagName;
+      const isTyping =
+        tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable;
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -458,11 +571,12 @@ export default function App() {
   const handleShare = useCallback(() => {
     if (!activeChannel) return;
     const shareText = `Assista ${activeChannel.name} ao vivo no BrasilPlay IPTV: ${window.location.href}`;
-    if (navigator.clipboard) {
+    if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(shareText).catch(() => {});
     }
     setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 2000);
+    if (shareTimeoutRef.current) clearTimeout(shareTimeoutRef.current);
+    shareTimeoutRef.current = setTimeout(() => setCopiedLink(false), 2000);
   }, [activeChannel]);
 
   const handleSearchKeyDown = (e) => {
@@ -477,12 +591,12 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#070A10] text-slate-100 flex flex-col font-sans selection:bg-brand-green selection:text-black">
-      {/* Topbar Oficial estilo Portal TV */}
+      {/* Topbar Oficial */}
       <header className="sticky top-0 z-40 h-16 bg-[#0B0F17]/95 backdrop-blur-md border-b border-white/10">
         <div className="max-w-[1600px] mx-auto px-4 h-full flex items-center justify-between gap-4">
-          {/* Esquerda: Menu Mobile + Logo */}
           <div className="flex items-center gap-3 shrink-0">
             <button
+              type="button"
               onClick={() => setIsMobileMenuOpen((v) => !v)}
               className="lg:hidden p-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300"
               aria-label="Abrir categorias"
@@ -491,10 +605,20 @@ export default function App() {
             </button>
 
             <div
+              role="button"
+              tabIndex={0}
               onClick={() => {
                 setSelectedCategory('Todos');
                 setShowFavoritesOnly(false);
                 handleSearchChange('');
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setSelectedCategory('Todos');
+                  setShowFavoritesOnly(false);
+                  handleSearchChange('');
+                }
               }}
               className="flex items-center gap-2.5 cursor-pointer group"
             >
@@ -517,7 +641,7 @@ export default function App() {
             </div>
           </div>
 
-          {/* Centro: Busca Global exibida nos Resultados da Busca lateral */}
+          {/* Busca Global */}
           <div className="flex-1 max-w-xl relative hidden md:block">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
@@ -526,7 +650,7 @@ export default function App() {
               value={searchQuery}
               onChange={(e) => handleSearchChange(e.target.value)}
               onKeyDown={handleSearchKeyDown}
-              placeholder='Pesquisar canal (pressione "/" ou Ctrl+K)...'
+              placeholder='Pesquisar canal, caminho (/live) ou "frase exata"...'
               className="w-full pl-10 pr-24 py-2 rounded-lg bg-[#121826] border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-brand-green focus:ring-1 focus:ring-brand-green/40 transition"
             />
             {searchQuery ? (
@@ -540,6 +664,7 @@ export default function App() {
                   </span>
                 )}
                 <button
+                  type="button"
                   onClick={() => handleSearchChange('')}
                   className="text-[11px] font-semibold text-slate-400 hover:text-white"
                 >
@@ -553,7 +678,7 @@ export default function App() {
             )}
           </div>
 
-          {/* Direita: Status + Ações */}
+          {/* Ações */}
           <div className="flex items-center gap-2 shrink-0">
             <div className="hidden xl:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 border border-white/5 text-xs text-slate-300">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -562,6 +687,7 @@ export default function App() {
             </div>
 
             <button
+              type="button"
               onClick={() => setShowFavoritesOnly((v) => !v)}
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border transition ${
                 showFavoritesOnly
@@ -573,13 +699,14 @@ export default function App() {
               <Heart className={`w-4 h-4 ${showFavoritesOnly ? 'fill-rose-400' : ''}`} />
               <span className="hidden sm:inline">Favoritos</span>
               {favorites.length > 0 && (
-                <span className="px-1.5 py-0.2 rounded bg-white/10 text-[10px]">
+                <span className="px-1.5 py-0.5 rounded bg-white/10 text-[10px]">
                   {favorites.length}
                 </span>
               )}
             </button>
 
             <button
+              type="button"
               onClick={() => setIsModalOpen(true)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-gradient-to-r from-brand-green to-emerald-400 text-black font-extrabold text-xs hover:brightness-110 transition shadow-md shadow-brand-green/20"
             >
@@ -591,7 +718,7 @@ export default function App() {
         </div>
       </header>
 
-      {/* Corpo Principal: Sidebar de Categorias + Conteúdo */}
+      {/* Corpo Principal */}
       <div className="flex-1 max-w-[1600px] w-full mx-auto flex">
         {/* Sidebar Desktop */}
         <aside className="hidden lg:flex flex-col w-60 shrink-0 border-r border-white/10 bg-[#090D14] sticky top-16 h-[calc(100vh-4rem)] overflow-y-auto p-3">
@@ -606,6 +733,7 @@ export default function App() {
               return (
                 <button
                   key={cat}
+                  type="button"
                   onClick={() => {
                     setSelectedCategory(cat);
                     setShowFavoritesOnly(false);
@@ -617,7 +745,11 @@ export default function App() {
                   }`}
                 >
                   <span className="flex items-center gap-2.5 truncate">
-                    <Icon className={`w-4 h-4 shrink-0 ${isSelected ? 'text-brand-green' : 'text-slate-400'}`} />
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        isSelected ? 'text-brand-green' : 'text-slate-400'
+                      }`}
+                    />
                     <span className="truncate">{cat}</span>
                   </span>
                   <span
@@ -632,7 +764,6 @@ export default function App() {
             })}
           </nav>
 
-          {/* Mini Rodapé da Sidebar */}
           <div className="mt-4 p-3 rounded-xl bg-gradient-to-br from-[#111827] to-[#0B0F17] border border-white/10">
             <div className="flex items-center gap-2 text-xs font-bold text-white mb-1">
               <ShieldCheck className="w-4 h-4 text-brand-green" />
@@ -645,7 +776,7 @@ export default function App() {
           </div>
         </aside>
 
-        {/* Drawer Mobile de Categorias */}
+        {/* Drawer Mobile */}
         {isMobileMenuOpen && (
           <div className="fixed inset-0 z-50 lg:hidden flex">
             <div
@@ -656,6 +787,7 @@ export default function App() {
               <div className="flex items-center justify-between mb-4 pb-3 border-b border-white/10">
                 <span className="font-extrabold text-white">Categorias de TV</span>
                 <button
+                  type="button"
                   onClick={() => setIsMobileMenuOpen(false)}
                   className="p-1.5 rounded-lg bg-white/5 text-slate-300"
                 >
@@ -669,6 +801,7 @@ export default function App() {
                   return (
                     <button
                       key={cat}
+                      type="button"
                       onClick={() => {
                         setSelectedCategory(cat);
                         setShowFavoritesOnly(false);
@@ -693,7 +826,7 @@ export default function App() {
           </div>
         )}
 
-        {/* Área de Conteúdo Principal */}
+        {/* Área Principal */}
         <main className="flex-1 min-w-0 p-4 sm:p-6 space-y-6">
           {/* Busca Mobile */}
           <div className="md:hidden relative">
@@ -704,11 +837,12 @@ export default function App() {
               value={searchQuery}
               onChange={(e) => handleSearchChange(e.target.value)}
               onKeyDown={handleSearchKeyDown}
-              placeholder='Pesquisar canal, "frase exata"...'
+              placeholder='Pesquisar canal, caminho, "frase exata"...'
               className="w-full pl-10 pr-20 py-2.5 rounded-lg bg-[#121826] border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-brand-green"
             />
             {searchQuery && (
               <button
+                type="button"
                 onClick={() => handleSearchChange('')}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 hover:text-white"
               >
@@ -717,12 +851,11 @@ export default function App() {
             )}
           </div>
 
-          {/* Seção do Player + Resultados da Busca Lateral */}
+          {/* Player + Busca Lateral */}
           <section className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-            {/* Coluna do Player */}
             <div className={`${isTheaterMode ? 'xl:col-span-12' : 'xl:col-span-8'} space-y-3 transition-all`}>
               <div className="rounded-xl overflow-hidden bg-black border border-white/10 shadow-2xl shadow-black/60">
-                <UniversalPlayer channel={activeChannel} />
+                <UniversalPlayer key={activeChannel?.id || 'empty'} channel={activeChannel} />
               </div>
 
               {activeChannel && (
@@ -758,9 +891,9 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Controles Profissionais */}
                   <div className="flex items-center gap-1.5 flex-wrap shrink-0">
                     <button
+                      type="button"
                       onClick={() => handlePrevNext(-1)}
                       className="p-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 transition"
                       title="Canal anterior (←)"
@@ -768,6 +901,7 @@ export default function App() {
                       <ChevronLeft className="w-4 h-4" />
                     </button>
                     <button
+                      type="button"
                       onClick={() => handlePrevNext(1)}
                       className="p-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 transition"
                       title="Próximo canal (→)"
@@ -776,6 +910,7 @@ export default function App() {
                     </button>
 
                     <button
+                      type="button"
                       onClick={(e) => toggleFavorite(activeChannel.id, e)}
                       className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold transition ${
                         favoritesSet.has(activeChannel.id)
@@ -794,6 +929,7 @@ export default function App() {
                     </button>
 
                     <button
+                      type="button"
                       onClick={handleShare}
                       className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200 transition"
                       title="Compartilhar canal"
@@ -812,6 +948,7 @@ export default function App() {
                     </button>
 
                     <button
+                      type="button"
                       onClick={() => setIsTheaterMode((v) => !v)}
                       className="hidden xl:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200 transition"
                       title={isTheaterMode ? 'Sair do modo teatro' : 'Modo teatro'}
@@ -833,7 +970,7 @@ export default function App() {
               )}
             </div>
 
-            {/* Coluna Lateral: Resultados da Busca (logo em caixa abaixo da escrita para transmitir) */}
+            {/* Busca Lateral */}
             {!isTheaterMode && (
               <aside className="xl:col-span-4 rounded-xl bg-[#0D131F] border border-white/10 flex flex-col max-h-[540px] overflow-hidden">
                 <div className="px-4 py-3 border-b border-white/10 bg-[#0A0F18] flex items-center justify-between gap-2">
@@ -851,6 +988,7 @@ export default function App() {
                     </span>
                     {searchQuery.trim() && (
                       <button
+                        type="button"
                         onClick={() => handleSearchChange('')}
                         className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-slate-300 transition"
                       >
@@ -872,7 +1010,6 @@ export default function App() {
                             : 'bg-[#090D14] border-white/10 hover:border-white/20'
                         }`}
                       >
-                        {/* Parte superior: escrita da emissora */}
                         <div className="flex items-center justify-between gap-2 min-w-0">
                           <div className="flex items-center gap-2 min-w-0">
                             {isActive ? (
@@ -901,7 +1038,6 @@ export default function App() {
                           </div>
                         </div>
 
-                        {/* Caixa abaixo da escrita: logo clicável para transmitir a emissora */}
                         <button
                           type="button"
                           onClick={() => handleSelectChannel(ch, window.innerWidth < 1280)}
@@ -937,7 +1073,7 @@ export default function App() {
 
                   {filteredChannels.length === 0 && (
                     <div className="py-12 text-center text-slate-500 text-xs">
-                      Nenhum canal encontrado para "{searchQuery}".
+                      Nenhum canal encontrado para &ldquo;{searchQuery}&rdquo;.
                     </div>
                   )}
                 </div>
@@ -950,6 +1086,7 @@ export default function App() {
             {CATEGORIES.map((cat) => (
               <button
                 key={cat}
+                type="button"
                 onClick={() => {
                   setSelectedCategory(cat);
                   setShowFavoritesOnly(false);
@@ -965,19 +1102,18 @@ export default function App() {
             ))}
           </section>
 
-          {/* Grade Completa de Canais estilo CXTV */}
+          {/* Grade Completa Abaixo do Player (Sincronizada com a Busca Lateral) */}
           <section>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 pb-3 border-b border-white/10">
               <div className="flex items-center gap-2.5">
                 <div className="w-1 h-5 rounded-full bg-brand-green" />
-                <h2 className="text-base sm:text-lg font-extrabold text-white">
-                  {resultsHeading}
-                </h2>
+                <h2 className="text-base sm:text-lg font-extrabold text-white">{resultsHeading}</h2>
                 <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-white/10 text-slate-300">
                   {filteredChannels.length}
                 </span>
               </div>
               <button
+                type="button"
                 onClick={() => setIsModalOpen(true)}
                 className="text-xs font-bold text-brand-green hover:underline text-left sm:text-right"
               >

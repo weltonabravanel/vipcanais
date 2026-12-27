@@ -24,7 +24,6 @@ export function detectSourceType(url) {
   if (cleanUrl.includes('embed') || cleanUrl.includes('player')) {
     return 'iframe';
   }
-  // Padrão para IPTV: tenta HLS primeiro
   return 'hls';
 }
 
@@ -98,11 +97,12 @@ export function parseM3U(content) {
         id: `m3u-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}`,
         name,
         logo: logoMatch ? logoMatch[1] : '',
-        category: groupMatch && groupMatch[1] ? groupMatch[1] : 'Meus Canais',
+        category: groupMatch && groupMatch[1] ? groupMatch[1] : 'Canais Enviados',
         country: countryMatch && countryMatch[1] ? countryMatch[1] : 'Internacional',
         quality: name.toLowerCase().includes('4k') ? '4K' : name.toLowerCase().includes('fhd') ? 'FHD' : 'HD',
-        description: 'Canal importado via lista M3U personalizada.',
-        isCustom: true
+        description: 'Canal adaptado e salvo permanentemente no site.',
+        isCustom: true,
+        permanent: true
       };
     } else if (!line.startsWith('#') && current) {
       current.url = line;
@@ -113,4 +113,35 @@ export function parseM3U(content) {
   }
 
   return channels;
+}
+
+/**
+ * Mescla canais evitando duplicatas pela URL
+ */
+export function mergePermanentChannels(existing, incoming) {
+  const existingUrls = new Set(existing.map((c) => (c.url || '').trim().toLowerCase()));
+  const uniqueNew = incoming
+    .filter((c) => c && c.url && !existingUrls.has(c.url.trim().toLowerCase()))
+    .map((c) => ({
+      ...c,
+      id: c.id || `perm-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      type: c.type || detectSourceType(c.url),
+      permanent: true,
+      isCustom: true
+    }));
+  return [...uniqueNew, ...existing];
+}
+
+/**
+ * Exporta todos os canais atuais no formato M3U
+ */
+export function exportToM3U(channels) {
+  const header = '#EXTM3U\n';
+  const body = channels
+    .map(
+      (ch) =>
+        `#EXTINF:-1 tvg-logo="${ch.logo || ''}" group-title="${ch.category || 'TV Aberta'}",${ch.name}\n${ch.url}`
+    )
+    .join('\n');
+  return header + body;
 }
