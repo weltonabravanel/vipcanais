@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback, useDeferredValue } from 'react';
 import {
   Tv,
   Search,
@@ -26,7 +26,8 @@ import {
   Star,
   FolderHeart,
   Menu,
-  X
+  X,
+  CornerDownLeft
 } from 'lucide-react';
 import UniversalPlayer from './components/UniversalPlayer';
 import AddChannelModal from './components/AddChannelModal';
@@ -79,6 +80,97 @@ const getCategoryIcon = (category) => {
   return Flame;
 };
 
+// Card memoizado para evitar re-renderizações desnecessárias na grade
+const ChannelCard = React.memo(function ChannelCard({
+  ch,
+  isActive,
+  isFav,
+  onSelect,
+  onToggleFavorite,
+  onDeleteCustom
+}) {
+  return (
+    <div
+      onClick={() => onSelect(ch, true)}
+      className={`group rounded-xl overflow-hidden bg-[#0D131F] border cursor-pointer transition-all duration-200 flex flex-col hover:-translate-y-0.5 hover:border-brand-green/50 ${
+        isActive
+          ? 'border-brand-green ring-1 ring-brand-green/60 shadow-lg shadow-brand-green/10'
+          : 'border-white/10'
+      }`}
+    >
+      {/* Thumbnail / Logo do Canal */}
+      <div className="aspect-video bg-gradient-to-br from-[#06090E] to-[#111827] relative flex items-center justify-center p-4 overflow-hidden">
+        {ch.logo ? (
+          <img
+            src={ch.logo}
+            alt={ch.name}
+            loading="lazy"
+            decoding="async"
+            className="max-h-14 max-w-[75%] object-contain group-hover:scale-105 transition duration-300"
+            onError={(e) => {
+              e.currentTarget.style.display = 'none';
+            }}
+          />
+        ) : (
+          <Radio className="w-8 h-8 text-brand-green/80" />
+        )}
+
+        {/* Selo AO VIVO */}
+        <span className="absolute top-2 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-600/95 text-white text-[9px] font-extrabold uppercase tracking-wider shadow">
+          <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+          AO VIVO
+        </span>
+
+        {/* Qualidade */}
+        <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/80 text-brand-yellow text-[9px] font-bold uppercase border border-white/10">
+          {ch.quality || 'HD'}
+        </span>
+
+        {/* Overlay de Play no Hover */}
+        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+          <div className="w-10 h-10 rounded-full bg-brand-green text-black flex items-center justify-center shadow-lg">
+            <Play className="w-5 h-5 fill-black ml-0.5" />
+          </div>
+        </div>
+
+        {/* Ações Rápidas (Favorito / Excluir) */}
+        <div className="absolute top-1.5 right-1.5 flex items-center gap-1 z-10">
+          <button
+            onClick={(e) => onToggleFavorite(ch.id, e)}
+            className="p-1.5 rounded-md bg-black/60 hover:bg-black text-white transition"
+            title={isFav ? 'Remover dos favoritos' : 'Favoritar'}
+          >
+            <Heart className={`w-3.5 h-3.5 ${isFav ? 'fill-rose-500 text-rose-500' : ''}`} />
+          </button>
+          {ch.isCustom && (
+            <button
+              onClick={(e) => onDeleteCustom(ch.id, e)}
+              className="p-1.5 rounded-md bg-black/60 hover:bg-red-600 text-white transition"
+              title="Remover canal personalizado"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Info do Card */}
+      <div className="p-3 flex-1 flex flex-col justify-between">
+        <div>
+          <h3
+            className={`text-sm font-bold truncate ${
+              isActive ? 'text-brand-green' : 'text-white group-hover:text-brand-green transition'
+            }`}
+          >
+            {ch.name}
+          </h3>
+          <p className="text-[11px] text-slate-400 truncate mt-0.5">{ch.category}</p>
+        </div>
+      </div>
+    </div>
+  );
+});
+
 export default function App() {
   const [customChannels, setCustomChannels] = useState(() => {
     try {
@@ -98,12 +190,52 @@ export default function App() {
     }
   });
 
+  const desktopSearchRef = useRef(null);
+  const mobileSearchRef = useRef(null);
+
   const allChannels = useMemo(() => {
     return [...customChannels, ...DEFAULT_CHANNELS];
   }, [customChannels]);
 
+  // Pré-indexação dos canais para busca instantânea (sem re-normalizar a cada tecla)
+  const indexedChannels = useMemo(() => {
+    return allChannels.map((ch) => {
+      const normName = normalizeText(ch.name);
+      const normCategory = normalizeText(ch.category);
+      const normDesc = normalizeText(ch.description);
+      const normQuality = normalizeText(ch.quality);
+      const normUrl = normalizeText(ch.url);
+      return {
+        channel: ch,
+        normName,
+        normCategory,
+        normDesc,
+        searchableText: [normName, normCategory, normDesc, normQuality, normUrl]
+          .filter(Boolean)
+          .join(' ')
+      };
+    });
+  }, [allChannels]);
+
+  // Set de favoritos para busca O(1) em listas grandes
+  const favoritesSet = useMemo(() => new Set(favorites), [favorites]);
+
+  // Contagem de categorias pré-calculada
+  const categoryCounts = useMemo(() => {
+    const counts = {
+      Todos: allChannels.length,
+      'Meus Canais': customChannels.length
+    };
+    for (let i = 0; i < allChannels.length; i++) {
+      const cat = allChannels[i].category;
+      counts[cat] = (counts[cat] || 0) + 1;
+    }
+    return counts;
+  }, [allChannels, customChannels.length]);
+
   const [activeChannel, setActiveChannel] = useState(allChannels[0] || null);
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [selectedCategory, setSelectedCategory] = useState('Todos');
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -127,111 +259,145 @@ export default function App() {
     }
   }, [favorites]);
 
-  const toggleFavorite = (id, e) => {
+  const toggleFavorite = useCallback((id, e) => {
     e?.stopPropagation();
     setFavorites((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
-  };
+  }, []);
 
-  const handleAddChannel = (channel) => {
+  const handleAddChannel = useCallback((channel) => {
     setCustomChannels((prev) => [channel, ...prev]);
     setActiveChannel(channel);
-  };
+  }, []);
 
-  const handleImportChannels = (imported) => {
+  const handleImportChannels = useCallback((imported) => {
     setCustomChannels((prev) => [...imported, ...prev]);
     if (imported.length > 0) setActiveChannel(imported[0]);
-  };
+  }, []);
 
-  const handleDeleteCustom = (id, e) => {
-    e.stopPropagation();
-    setCustomChannels((prev) => prev.filter((c) => c.id !== id));
-    if (activeChannel?.id === id) {
-      const remaining = allChannels.filter((c) => c.id !== id);
-      setActiveChannel(remaining[0] || null);
-    }
-  };
+  const handleDeleteCustom = useCallback(
+    (id, e) => {
+      e.stopPropagation();
+      setCustomChannels((prev) => prev.filter((c) => c.id !== id));
+      setActiveChannel((current) => {
+        if (current?.id === id) {
+          const remaining = allChannels.filter((c) => c.id !== id);
+          return remaining[0] || null;
+        }
+        return current;
+      });
+    },
+    [allChannels]
+  );
 
-  // Busca inteligente, global e exata (ignora acentos, suporta múltiplas palavras e aspas "frase exata")
+  // Busca inteligente, global e ultra-rápida usando o índice pré-calculado
   const filteredChannels = useMemo(() => {
-    const { exactPhrases, terms, rawNormalized } = parseSearchQuery(searchQuery);
+    const { exactPhrases, terms, rawNormalized } = parseSearchQuery(deferredSearchQuery);
     const isSearching = rawNormalized.length > 0;
 
-    const results = allChannels
-      .map((ch) => {
-        // Quando há uma busca digitada, pesquisa em TODOS os canais (global)
-        if (!isSearching) {
-          const matchesCategory =
-            selectedCategory === 'Todos' ||
-            (selectedCategory === 'Meus Canais' ? ch.isCustom : ch.category === selectedCategory);
-          const matchesFav = !showFavoritesOnly || favorites.includes(ch.id);
-          if (!matchesCategory || !matchesFav) return null;
-          return { channel: ch, score: 0 };
-        }
-
-        const normName = normalizeText(ch.name);
-        const normCategory = normalizeText(ch.category);
-        const normDesc = normalizeText(ch.description);
-        const normQuality = normalizeText(ch.quality);
-        const normUrl = normalizeText(ch.url);
-        const searchableText = [normName, normCategory, normDesc, normQuality, normUrl]
-          .filter(Boolean)
-          .join(' ');
-
-        // Verifica frases exatas entre aspas
-        const matchesPhrases = exactPhrases.every((phrase) => searchableText.includes(phrase));
-        if (!matchesPhrases) return null;
-
-        // Verifica se todas as palavras digitadas existem no canal
-        const matchesTerms = terms.every((term) => searchableText.includes(term));
-        if (!matchesTerms) return null;
-
-        // Pontuação para ordenar os resultados mais exatos primeiro
-        let score = 0;
-        const cleanFullQuery = [...exactPhrases, ...terms].join(' ').trim();
-        if (normName === cleanFullQuery) score += 100;
-        else if (normName.startsWith(cleanFullQuery)) score += 60;
-        else if (normName.includes(cleanFullQuery)) score += 40;
-        if (normCategory.includes(cleanFullQuery)) score += 20;
-        if (normDesc.includes(cleanFullQuery)) score += 10;
-
-        return { channel: ch, score };
-      })
-      .filter(Boolean);
-
-    if (isSearching) {
-      results.sort((a, b) => b.score - a.score);
+    if (!isSearching) {
+      const results = [];
+      for (let i = 0; i < allChannels.length; i++) {
+        const ch = allChannels[i];
+        const matchesCategory =
+          selectedCategory === 'Todos' ||
+          (selectedCategory === 'Meus Canais' ? ch.isCustom : ch.category === selectedCategory);
+        if (!matchesCategory) continue;
+        if (showFavoritesOnly && !favoritesSet.has(ch.id)) continue;
+        results.push(ch);
+      }
+      return results;
     }
 
-    return results.map((item) => item.channel);
-  }, [allChannels, searchQuery, selectedCategory, showFavoritesOnly, favorites]);
+    const cleanFullQuery = [...exactPhrases, ...terms].join(' ').trim();
+    const results = [];
 
-  const getCategoryCount = (cat) => {
-    if (cat === 'Todos') return allChannels.length;
-    if (cat === 'Meus Canais') return customChannels.length;
-    return allChannels.filter((ch) => ch.category === cat).length;
-  };
+    for (let i = 0; i < indexedChannels.length; i++) {
+      const item = indexedChannels[i];
+      const { searchableText, normName, normCategory, normDesc, channel } = item;
 
-  const handleSelectChannel = (ch, scrollToTop = false) => {
+      let ok = true;
+      for (let p = 0; p < exactPhrases.length; p++) {
+        if (!searchableText.includes(exactPhrases[p])) {
+          ok = false;
+          break;
+        }
+      }
+      if (!ok) continue;
+
+      for (let t = 0; t < terms.length; t++) {
+        if (!searchableText.includes(terms[t])) {
+          ok = false;
+          break;
+        }
+      }
+      if (!ok) continue;
+
+      let score = 0;
+      if (normName === cleanFullQuery) score += 100;
+      else if (normName.startsWith(cleanFullQuery)) score += 60;
+      else if (normName.includes(cleanFullQuery)) score += 40;
+      if (normCategory.includes(cleanFullQuery)) score += 20;
+      if (normDesc.includes(cleanFullQuery)) score += 10;
+
+      results.push({ channel, score });
+    }
+
+    results.sort((a, b) => b.score - a.score);
+    return results.map((r) => r.channel);
+  }, [allChannels, indexedChannels, deferredSearchQuery, selectedCategory, showFavoritesOnly, favoritesSet]);
+
+  const handleSelectChannel = useCallback((ch, scrollToTop = false) => {
     setActiveChannel(ch);
     if (scrollToTop) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
-  };
+  }, []);
 
-  const handlePrevNext = (direction) => {
-    if (!filteredChannels.length || !activeChannel) return;
-    const currentIndex = filteredChannels.findIndex((c) => c.id === activeChannel.id);
-    if (currentIndex === -1) {
-      setActiveChannel(filteredChannels[0]);
-      return;
-    }
-    const nextIndex = (currentIndex + direction + filteredChannels.length) % filteredChannels.length;
-    setActiveChannel(filteredChannels[nextIndex]);
-  };
+  const handlePrevNext = useCallback(
+    (direction) => {
+      if (!filteredChannels.length || !activeChannel) return;
+      const currentIndex = filteredChannels.findIndex((c) => c.id === activeChannel.id);
+      if (currentIndex === -1) {
+        setActiveChannel(filteredChannels[0]);
+        return;
+      }
+      const nextIndex = (currentIndex + direction + filteredChannels.length) % filteredChannels.length;
+      setActiveChannel(filteredChannels[nextIndex]);
+    },
+    [filteredChannels, activeChannel]
+  );
 
-  const handleShare = () => {
+  // Atalhos globais de teclado: "/" ou Ctrl+K busca | ← / → zapping rápido
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      const tag = e.target.tagName;
+      const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || e.target.isContentEditable;
+
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        (window.innerWidth >= 768 ? desktopSearchRef.current : mobileSearchRef.current)?.focus();
+        return;
+      }
+
+      if (e.key === '/' && !isTyping) {
+        e.preventDefault();
+        (window.innerWidth >= 768 ? desktopSearchRef.current : mobileSearchRef.current)?.focus();
+        return;
+      }
+
+      if (!isTyping && !isModalOpen) {
+        if (e.key === 'ArrowRight') handlePrevNext(1);
+        else if (e.key === 'ArrowLeft') handlePrevNext(-1);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handlePrevNext, isModalOpen]);
+
+  const handleShare = useCallback(() => {
     if (!activeChannel) return;
     const shareText = `Assista ${activeChannel.name} ao vivo no BrasilPlay IPTV: ${window.location.href}`;
     if (navigator.clipboard) {
@@ -239,13 +405,15 @@ export default function App() {
     }
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);
-  };
+  }, [activeChannel]);
 
   const handleSearchKeyDown = (e) => {
     if (e.key === 'Enter' && filteredChannels.length > 0) {
       handleSelectChannel(filteredChannels[0], true);
+      e.target.blur();
     } else if (e.key === 'Escape') {
       setSearchQuery('');
+      e.target.blur();
     }
   };
 
@@ -291,24 +459,39 @@ export default function App() {
             </div>
           </div>
 
-          {/* Centro: Busca Global */}
+          {/* Centro: Busca Global Instantânea */}
           <div className="flex-1 max-w-xl relative hidden md:block">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
+              ref={desktopSearchRef}
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={handleSearchKeyDown}
-              placeholder='Pesquisar exatamente (ex: SBT, "TV Cultura", notícias, HD)...'
+              placeholder='Pesquisar canal (pressione "/" ou Ctrl+K)...'
               className="w-full pl-10 pr-24 py-2 rounded-lg bg-[#121826] border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-brand-green focus:ring-1 focus:ring-brand-green/40 transition"
             />
-            {searchQuery && (
-              <button
-                onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400 hover:text-white"
-              >
-                Limpar
-              </button>
+            {searchQuery ? (
+              <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-2">
+                {filteredChannels.length > 0 && (
+                  <span
+                    className="hidden lg:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-brand-green/15 text-brand-green text-[10px] font-bold"
+                    title="Pressione Enter para abrir o primeiro resultado"
+                  >
+                    <CornerDownLeft className="w-3 h-3" /> Abrir
+                  </span>
+                )}
+                <button
+                  onClick={() => setSearchQuery('')}
+                  className="text-[11px] font-semibold text-slate-400 hover:text-white"
+                >
+                  Limpar
+                </button>
+              </div>
+            ) : (
+              <kbd className="hidden lg:inline-flex absolute right-3 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] font-bold text-slate-500 bg-white/5 border border-white/10 rounded">
+                /
+              </kbd>
             )}
           </div>
 
@@ -361,7 +544,7 @@ export default function App() {
             {CATEGORIES.map((cat) => {
               const Icon = getCategoryIcon(cat);
               const isSelected = selectedCategory === cat && !showFavoritesOnly && !searchQuery.trim();
-              const count = getCategoryCount(cat);
+              const count = categoryCounts[cat] || 0;
               return (
                 <button
                   key={cat}
@@ -399,7 +582,8 @@ export default function App() {
               <span>Player Universal</span>
             </div>
             <p className="text-[11px] text-slate-400 leading-relaxed">
-              Compatível com HLS (.m3u8), MP4, YouTube, Vimeo, Twitch e listas M3U.
+              Use <strong className="text-slate-200">/</strong> para buscar ou{' '}
+              <strong className="text-slate-200">← →</strong> para trocar de canal.
             </p>
           </div>
         </aside>
@@ -444,7 +628,7 @@ export default function App() {
                         <Icon className="w-4 h-4" />
                         {cat}
                       </span>
-                      <span className="text-xs text-slate-500">{getCategoryCount(cat)}</span>
+                      <span className="text-xs text-slate-500">{categoryCounts[cat] || 0}</span>
                     </button>
                   );
                 })}
@@ -459,6 +643,7 @@ export default function App() {
           <div className="md:hidden relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
+              ref={mobileSearchRef}
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -494,6 +679,7 @@ export default function App() {
                         <img
                           src={activeChannel.logo}
                           alt={activeChannel.name}
+                          decoding="async"
                           className="w-full h-full object-contain"
                           onError={(e) => {
                             e.currentTarget.style.display = 'none';
@@ -530,14 +716,14 @@ export default function App() {
                     <button
                       onClick={() => handlePrevNext(-1)}
                       className="p-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 transition"
-                      title="Canal anterior"
+                      title="Canal anterior (←)"
                     >
                       <ChevronLeft className="w-4 h-4" />
                     </button>
                     <button
                       onClick={() => handlePrevNext(1)}
                       className="p-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 transition"
-                      title="Próximo canal"
+                      title="Próximo canal (→)"
                     >
                       <ChevronRight className="w-4 h-4" />
                     </button>
@@ -545,18 +731,18 @@ export default function App() {
                     <button
                       onClick={(e) => toggleFavorite(activeChannel.id, e)}
                       className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold transition ${
-                        favorites.includes(activeChannel.id)
+                        favoritesSet.has(activeChannel.id)
                           ? 'bg-rose-500/20 border-rose-500/40 text-rose-400'
                           : 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-200'
                       }`}
                     >
                       <Heart
                         className={`w-4 h-4 ${
-                          favorites.includes(activeChannel.id) ? 'fill-rose-500 text-rose-500' : ''
+                          favoritesSet.has(activeChannel.id) ? 'fill-rose-500 text-rose-500' : ''
                         }`}
                       />
                       <span className="hidden sm:inline">
-                        {favorites.includes(activeChannel.id) ? 'Favorito' : 'Favoritar'}
+                        {favoritesSet.has(activeChannel.id) ? 'Favorito' : 'Favoritar'}
                       </span>
                     </button>
 
@@ -607,7 +793,7 @@ export default function App() {
                   <div className="flex items-center gap-2">
                     <Layers className="w-4 h-4 text-brand-green" />
                     <h2 className="text-xs font-extrabold uppercase tracking-wider text-white">
-                      {searchQuery.trim() ? 'Resultados da Busca' : 'No Ar Agora'}
+                      {deferredSearchQuery.trim() ? 'Resultados da Busca' : 'No Ar Agora'}
                     </h2>
                   </div>
                   <span className="text-[11px] font-semibold text-slate-400">
@@ -633,6 +819,8 @@ export default function App() {
                             <img
                               src={ch.logo}
                               alt={ch.name}
+                              loading="lazy"
+                              decoding="async"
                               className="w-full h-full object-contain"
                               onError={(e) => {
                                 e.currentTarget.style.display = 'none';
@@ -707,8 +895,8 @@ export default function App() {
               <div className="flex items-center gap-2.5">
                 <div className="w-1 h-5 rounded-full bg-brand-green" />
                 <h2 className="text-base sm:text-lg font-extrabold text-white">
-                  {searchQuery.trim()
-                    ? `Resultados para: "${searchQuery.trim()}"`
+                  {deferredSearchQuery.trim()
+                    ? `Resultados para: "${deferredSearchQuery.trim()}"`
                     : showFavoritesOnly
                     ? 'Meus Canais Favoritos'
                     : selectedCategory === 'Todos'
@@ -729,91 +917,17 @@ export default function App() {
 
             {filteredChannels.length > 0 ? (
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3.5">
-                {filteredChannels.map((ch) => {
-                  const isActive = activeChannel?.id === ch.id;
-                  const isFav = favorites.includes(ch.id);
-                  return (
-                    <div
-                      key={ch.id}
-                      onClick={() => handleSelectChannel(ch, true)}
-                      className={`group rounded-xl overflow-hidden bg-[#0D131F] border cursor-pointer transition-all duration-200 flex flex-col hover:-translate-y-0.5 hover:border-brand-green/50 ${
-                        isActive
-                          ? 'border-brand-green ring-1 ring-brand-green/60 shadow-lg shadow-brand-green/10'
-                          : 'border-white/10'
-                      }`}
-                    >
-                      {/* Thumbnail / Logo do Canal */}
-                      <div className="aspect-video bg-gradient-to-br from-[#06090E] to-[#111827] relative flex items-center justify-center p-4 overflow-hidden">
-                        {ch.logo ? (
-                          <img
-                            src={ch.logo}
-                            alt={ch.name}
-                            className="max-h-14 max-w-[75%] object-contain group-hover:scale-105 transition duration-300"
-                            onError={(e) => {
-                              e.currentTarget.style.display = 'none';
-                            }}
-                          />
-                        ) : (
-                          <Radio className="w-8 h-8 text-brand-green/80" />
-                        )}
-
-                        {/* Selo AO VIVO */}
-                        <span className="absolute top-2 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-600/95 text-white text-[9px] font-extrabold uppercase tracking-wider shadow">
-                          <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-                          AO VIVO
-                        </span>
-
-                        {/* Qualidade */}
-                        <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/80 text-brand-yellow text-[9px] font-bold uppercase border border-white/10">
-                          {ch.quality || 'HD'}
-                        </span>
-
-                        {/* Overlay de Play no Hover */}
-                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
-                          <div className="w-10 h-10 rounded-full bg-brand-green text-black flex items-center justify-center shadow-lg">
-                            <Play className="w-5 h-5 fill-black ml-0.5" />
-                          </div>
-                        </div>
-
-                        {/* Ações Rápidas (Favorito / Excluir) */}
-                        <div className="absolute top-1.5 right-1.5 flex items-center gap-1 z-10">
-                          <button
-                            onClick={(e) => toggleFavorite(ch.id, e)}
-                            className="p-1.5 rounded-md bg-black/60 hover:bg-black text-white transition"
-                            title={isFav ? 'Remover dos favoritos' : 'Favoritar'}
-                          >
-                            <Heart className={`w-3.5 h-3.5 ${isFav ? 'fill-rose-500 text-rose-500' : ''}`} />
-                          </button>
-                          {ch.isCustom && (
-                            <button
-                              onClick={(e) => handleDeleteCustom(ch.id, e)}
-                              className="p-1.5 rounded-md bg-black/60 hover:bg-red-600 text-white transition"
-                              title="Remover canal personalizado"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Info do Card */}
-                      <div className="p-3 flex-1 flex flex-col justify-between">
-                        <div>
-                          <h3
-                            className={`text-sm font-bold truncate ${
-                              isActive ? 'text-brand-green' : 'text-white group-hover:text-brand-green transition'
-                            }`}
-                          >
-                            {ch.name}
-                          </h3>
-                          <p className="text-[11px] text-slate-400 truncate mt-0.5">
-                            {ch.category}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+                {filteredChannels.map((ch) => (
+                  <ChannelCard
+                    key={ch.id}
+                    ch={ch}
+                    isActive={activeChannel?.id === ch.id}
+                    isFav={favoritesSet.has(ch.id)}
+                    onSelect={handleSelectChannel}
+                    onToggleFavorite={toggleFavorite}
+                    onDeleteCustom={handleDeleteCustom}
+                  />
+                ))}
               </div>
             ) : (
               <div className="rounded-xl bg-[#0D131F] border border-white/10 py-14 text-center px-4">
