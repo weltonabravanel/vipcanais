@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SKY+ | TV ao vivo e seus streamings favoritos em um só lugar</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        skyred: {
+                            DEFAULT: '#E50914',
+                            hover: '#B80710',
+                            glow: 'rgba(229, 9, 20, 0.35)'
+                        },
+                        skydark: {
+                            900: '#070709',
+                            800: '#101014',
+                            700: '#1A1A22',
+                            600: '#262632'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #070709;
+            color: #F3F4F6;
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #070709;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #262632;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #E50914;
+        }
+        /* Hide scrollbar for horizontal carousels */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* Subtle card hover glow */
+        .card-hover {
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s ease;
+        }
+        .card-hover:hover {
+            transform: translateY(-6px) scale(1.02);
+            box-shadow: 0 20px 30px -10px rgba(0, 0, 0, 0.8), 0 0 15px rgba(229, 9, 20, 0.25);
+        }
+        /* Live pulse animation */
+        @keyframes pulse-red {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+        .live-dot {
+            animation: pulse-red 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-skyred selection:text-white">
+
+    <!-- ========================================== -->
+    <!-- VISUALIZAÇÃO 1: LANDING PAGE (index.html)  -->
+    <!-- ========================================== -->
+    <div id="landing-view" class="min-h-screen flex flex-col">
+
+        <!-- Cabeçalho Fixo (Navbar) -->
+        <header id="navbar" class="fixed top-0 left-0 right-0 z-40 transition-all duration-300 bg-gradient-to-b from-black/90 via-black/60 to-transparent backdrop-blur-sm">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="flex items-center justify-between h-20">
+                    <!-- Logo SKY+ -->
+                    <a href="#inicio" class="flex items-center gap-1 group">
+                        <span class="text-3xl font-black tracking-tighter text-white">SKY</span>
+                        <span class="text-3xl font-black text-skyred group-hover:scale-110 transition-transform">+</span>
+                    </a>
+
+                    <!-- Links de Navegação (Desktop) -->
+                    <nav class="hidden md:flex items-center space-x-8">
+                        <a href="#inicio" class="text-sm font-medium text-white hover:text-skyred transition-colors">Início</a>
+                        <a href="#canais" class="text-sm font-medium text-gray-300 hover:text-white transition-colors">Canais ao Vivo</a>
+                        <a href="#destaques" class="text-sm font-medium text-gray-300 hover:text-white transition-colors">Filmes e Séries</a>
+                        <a href="#beneficios" class="text-sm font-medium text-gray-300 hover:text-white transition-colors">Esportes & Benefícios</a>
+                    </nav>
+
+                    <!-- Botões de Ação -->
+                    <div class="flex items-center gap-3">
+                        <button onclick="openLoginModal()" class="px-5 py-2.5 text-sm font-semibold text-white bg-skyred hover:bg-skyred-hover rounded-full transition-all shadow-lg shadow-skyred/25 hover:shadow-skyred/40 flex items-center gap-2 cursor-pointer">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"></path>
+                            </svg>
+                            Entrar
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Seção Hero (Banner Principal) -->
+        <section id="inicio" class="relative min-h-[90vh] flex items-center pt-20 overflow-hidden">
+            <!-- Imagem de Fundo com Fallback -->
+            <div class="absolute inset-0 z-0">
+                <img src="https://images.unsplash.com/photo-1574375927938-d5a98e8ffe85?auto=format&fit=crop&w=1920&q=80"
+                     alt="Cinema em casa"
+                     onerror="this.src='https://placehold.co/1920x1080/101014/E50914?text=SKY%2B+Streaming'"
+                     class="w-full h-full object-cover object-center opacity-45 scale-105">
+                <!-- Gradientes sobrepostos para leitura perfeita -->
+                <div class="absolute inset-0 bg-gradient-to-r from-skydark-900 via-skydark-900/85 to-transparent"></div>
+                <div class="absolute inset-0 bg-gradient-to-t from-skydark-900 via-transparent to-skydark-900/50"></div>
+            </div>
+
+            <!-- Conteúdo Hero -->
+            <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full py-16">
+                <div class="max-w-2xl">
+                    <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/10 text-xs font-semibold text-gray-200 mb-6">
+                        <span class="w-2 h-2 rounded-full bg-skyred live-dot"></span>
+                        +90 canais ao vivo e milhares de títulos
+                    </span>
+                    <h1 class="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-[1.1] mb-6">
+                        TV ao vivo e seus streamings favoritos em um <span class="text-transparent bg-clip-text bg-gradient-to-r from-skyred to-orange-500">só lugar</span>
+                    </h1>
+                    <p class="text-lg sm:text-xl text-gray-300 mb-10 leading-relaxed">
+                        Assista aos melhores jogos de futebol, notícias em tempo real, filmes premiados e séries exclusivas na sua Smart TV, celular, tablet ou computador. Sem antenas e sem fidelidade.
+                    </p>
+                    <div class="flex flex-col sm:flex-row gap-4">
+                        <button onclick="openLoginModal()" class="px-8 py-4 text-base font-bold text-white bg-skyred hover:bg-skyred-hover rounded-full transition-all shadow-xl shadow-skyred/30 flex items-center justify-center gap-2 cursor-pointer">
+                            Entrar na minha conta
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"></path>
+                            </svg>
+                        </button>
+                        <a href="#beneficios" class="px-8 py-4 text-base font-bold text-white bg-white/10 hover:bg-white/20 border border-white/20 backdrop-blur-md rounded-full transition-all flex items-center justify-center gap-2">
+                            Assine agora
+                        </a>
+                    </div>
+                    <p class="text-xs text-gray-400 mt-5">
+                        A partir de <strong class="text-white">R$ 24,90/mês</strong>. Cancele quando quiser.
+                    </p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Seção: Canais ao Vivo -->
+        <section id="canais" class="py-16 sm:py-24 bg-skydark-900 relative">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="flex items-end justify-between mb-10">
+                    <div>
+                        <h2 class="text-2xl sm:text-3xl font-bold text-white flex items-center gap-3">
+                            <span class="w-1.5 h-8 bg-skyred rounded-full"></span>
+                            Canais ao Vivo
+                        </h2>
+                        <p class="text-gray-400 mt-2 text-sm sm:text-base">Esportes, notícias, filmes e variedades em alta definição.</p>
+                    </div>
+                    <button onclick="openLoginModal()" class="text-sm font-semibold text-skyred hover:text-white transition-colors hidden sm:flex items-center gap-1 cursor-pointer">
+                        Ver grade completa
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                    </button>
+                </div>
+
+                <!-- Grade de Canais -->
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 sm:gap-6">
+                    <!-- Card Canal 1 -->
+                    <div onclick="openLoginModal()" class="card-hover cursor-pointer bg-skydark-800 border border-white/5 rounded-2xl p-6 flex flex-col items-center justify-center relative group overflow-hidden">
+                        <span class="absolute top-3 right-3 flex items-center gap-1 text-[10px] font-bold text-skyred bg-skyred/10 px-2 py-0.5 rounded-full">
+                            <span class="w-1.5 h-1.5 rounded-full bg-skyred live-dot"></span> AO VIVO
+                        </span>
+                        <div class="text-2xl font-black tracking-tighter text-white group-hover:text-skyred transition-colors mt-2">ESPN</div>
+                        <p class="text-xs text-gray-400 mt-2 text-center truncate w-full">Futebol Internacional</p>
+                    </div>
+                    <!-- Card Canal 2 -->
+                    <div onclick="openLoginModal()" class="card-hover cursor-pointer bg-skydark-800 border border-white/5 rounded-2xl p-6 flex flex-col items-center justify-center relative group overflow-hidden">
+                        <span class="absolute top-3 right-3 flex items-center gap-1 text-[10px] font-bold text-skyred bg-skyred/10 px-2 py-0.5 rounded-full">
+                            <span class="w-1.5 h-1.5 rounded-full bg-skyred live-dot"></span> AO VIVO
+                        </span>
+                        <div class="text-2xl font-black tracking-tighter text-white group-hover:text-skyred transition-colors mt-2">HBO</div>
+                        <p class="text-xs text-gray-400 mt-2 text-center truncate w-full">Estreia da Semana</p>
+                    </div>
+                    <!-- Card Canal 3 -->
+                    <div onclick="openLoginModal()" class="card-hover cursor-pointer bg-skydark-800 border border-white/5 rounded-2xl p-6 flex flex-col items-center justify-center relative group overflow-hidden">
+                        <span class="absolute top-3 right-3 flex items-center gap-1 text-[10px] font-bold text-skyred bg-skyred/10 px-2 py-0.5 rounded-full">
+                            <span class="w-1.5 h-1.5 rounded-full bg-skyred live-dot"></span> AO VIVO
+                        </span>
+                        <div class="text-2xl font-black tracking-tighter text-white group-hover:text-skyred transition-colors mt-2">CNN</div>
+                        <p class="text-xs text-gray-400 mt-2 text-center truncate w-full">Brasil 360°</p>
+                    </div>
+                    <!-- Card Canal 4 -->
+                    <div onclick="openLoginModal()" class="card-hover cursor-pointer bg-skydark-800 border border-white/5 rounded-2xl p-6 flex flex-col items-center justify-center relative group overflow-hidden">
+                        <span class="absolute top-3 right-3 flex items-center gap-1 text-[10px] font-bold text-skyred bg-skyred/10 px-2 py-0.5 rounded-full">
+                            <span class="w-1.5 h-1.5 rounded-full bg-skyred live-dot"></span> AO VIVO
+                        </span>
+                        <div class="text-2xl font-black tracking-tighter text-white group-hover:text-skyred transition-colors mt-2">TNT</div>
+                        <p class="text-xs text-gray-400 mt-2 text-center truncate w-full">Champions League</p>
+                    </div>
+                    <!-- Card Canal 5 -->
+                    <div onclick="openLoginModal()" class="card-hover cursor-pointer bg-skydark-800 border border-white/5 rounded-2xl p-6 flex flex-col items-center justify-center relative group overflow-hidden">
+                        <span class="absolute top-3 right-3 flex items-center gap-1 text-[10px] font-bold text-skyred bg-skyred/10 px-2 py-0.5 rounded-full">
+                            <span class="w-1.5 h-1.5 rounded-full bg-skyred live-dot"></span> AO VIVO
+                        </span>
+                        <div class="text-2xl font-black tracking-tighter text-white group-hover:text-skyred transition-colors mt-2">WB TV</div>
+                        <p class="text-xs text-gray-400 mt-2 text-center truncate w-full">Maratona Séries</p>
+                    </div>
+                    <!-- Card Canal 6 -->
+                    <div onclick="openLoginModal()" class="card-hover cursor-pointer bg-skydark-800 border border-white/5 rounded-2xl p-6 flex flex-col items-center justify-center relative group overflow-hidden">
+                        <span class="absolute top-3 right-3 flex items-center gap-1 text-[10px] font-bold text-skyred bg-skyred/10 px-2 py-0.5 rounded-full">
+                            <span class="w-1.5 h-1.5 rounded-full bg-skyred live-dot"></span> AO VIVO
+                        </span>
+                        <div class="text-2xl font-black tracking-tighter text-white group-hover:text-skyred transition-colors mt-2">SPACE</div>
+                        <p class="text-xs text-gray-400 mt-2 text-center truncate w-full">Noite de Ação</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Seção: Destaques em Filmes e Séries -->
+        <section id="destaques" class="py-16 bg-skydark-800/50 border-y border-white/5">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="mb-10">
+                    <h2 class="text-2xl sm:text-3xl font-bold text-white flex items-center gap-3">
+                        <span class="w-1.5 h-8 bg-skyred rounded-full"></span>
+                        Destaques em Filmes e Séries
+                    </h2>
+                    <p class="text-gray-400 mt-2 text-sm sm:text-base">Os maiores sucessos do cinema e da TV sob demanda.</p>
+                </div>
+
+                <!-- Carrossel / Grade de Posters -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                    <!-- Poster 1 -->
+                    <div onclick="openLoginModal()" class="card-hover cursor-pointer group relative rounded-2xl overflow-hidden bg-skydark-800 aspect-[2/3] border border-white/10">
+                        <img src="https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=600&q=80"
+                             alt="Filme de Ação"
+                             onerror="this.src='https://placehold.co/600x900/1A1A22/FFFFFF?text=O+Ultimo+Horizonte'"
+                             class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110">
+                        <div class="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent opacity-90"></div>
+                        <div class="absolute bottom-0 left-0 right-0 p-5">
+                            <span class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-skyred text-white rounded">Ficção • 4K</span>
+                            <h3 class="text-xl font-bold text-white mt-2">O Último Horizonte</h3>
+                            <p class="text-xs text-gray-300 mt-1 line-clamp-2">Uma jornada épica além das fronteiras conhecidas do universo.</p>
+                        </div>
+                    </div>
+                    <!-- Poster 2 -->
+                    <div onclick="openLoginModal()" class="card-hover cursor-pointer group relative rounded-2xl overflow-hidden bg-skydark-800 aspect-[2/3] border border-white/10">
+                        <img src="https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=600&q=80"
+                             alt="Série de Suspense"
+                             onerror="this.src='https://placehold.co/600x900/1A1A22/FFFFFF?text=Sombras+da+Cidade'"
+                             class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110">
+                        <div class="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent opacity-90"></div>
+                        <div class="absolute bottom-0 left-0 right-0 p-5">
+                            <span class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-white/20 backdrop-blur text-white rounded">Série Original</span>
+                            <h3 class="text-xl font-bold text-white mt-2">Sombras da Cidade</h3>
+                            <p class="text-xs text-gray-300 mt-1 line-clamp-2">Quando a noite cai, segredos antigos voltam para cobrar seu preço.</p>
+                        </div>
+                    </div>
+                    <!-- Poster 3 -->
+                    <div onclick="openLoginModal()" class="card-hover cursor-pointer group relative rounded-2xl overflow-hidden bg-skydark-800 aspect-[2/3] border border-white/10">
+                        <img src="https://images.unsplash.com/photo-1508739773434-c26b3d09e071?auto=format&fit=crop&w=600&q=80"
+                             alt="Documentário Natureza"
+                             onerror="this.src='https://placehold.co/600x900/1A1A22/FFFFFF?text=Planeta+Extremo'"
+                             class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110">
+                        <div class="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent opacity-90"></div>
+                        <div class="absolute bottom-0 left-0 right-0 p-5">
+                            <span class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-emerald-600 text-white rounded">Documentário</span>
+                            <h3 class="text-xl font-bold text-white mt-2">Planeta Extremo</h3>
+                            <p class="text-xs text-gray-300 mt-1 line-clamp-2">Imagens inéditas dos lugares mais fascinantes e selvagens da Terra.</p>
+                        </div>
+                    </div>
+                    <!-- Poster 4 -->
+                    <div onclick="openLoginModal()" class="card-hover cursor-pointer group relative rounded-2xl overflow-hidden bg-skydark-800 aspect-[2/3] border border-white/10">
+                        <img src="https://images.unsplash.com/photo-1579952363873-27f3bade9f55?auto=format&fit=crop&w=600&q=80"
+                             alt="Esportes Especiais"
+                             onerror="this.src='https://placehold.co/600x900/1A1A22/FFFFFF?text=Lendas+do+Gramado'"
+                             class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110">
+                        <div class="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent opacity-90"></div>
+                        <div class="absolute bottom-0 left-0 right-0 p-5">
+                            <span class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-skyred text-white rounded">Especial Esportes</span>
+                            <h3 class="text-xl font-bold text-white mt-2">Lendas do Gramado</h3>
+                            <p class="text-xs text-gray-300 mt-1 line-clamp-2">As maiores viradas e histórias inesquecíveis do futebol mundial.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Seção: Planos e Benefícios -->
+        <section id="beneficios" class="py-20 bg-skydark-900">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="text-center max-w-2xl mx-auto mb-16">
+                    <h2 class="text-3xl sm:text-4xl font-extrabold text-white">Tudo o que você ama, do seu jeito</h2>
+                    <p class="text-gray-400 mt-4">Escolha a liberdade de assistir à TV ao vivo sem complicação e sem contratos longos.</p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                    <!-- Benefício 1 -->
+                    <div class="bg-skydark-800 border border-white/5 rounded-2xl p-8 hover:border-skyred/40 transition-colors">
+                        <div class="w-12 h-12 rounded-xl bg-skyred/10 text-skyred flex items-center justify-center mb-6">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
+                        </div>
+                        <h3 class="text-xl font-bold text-white mb-3">Assista onde quiser</h3>
+                        <p class="text-gray-400 text-sm leading-relaxed">Compatível com Smart TVs, smartphones, tablets, notebooks e dispositivos de streaming em até 3 telas simultâneas.</p>
+                    </div>
+                    <!-- Benefício 2 -->
+                    <div class="bg-skydark-800 border border-white/5 rounded-2xl p-8 hover:border-skyred/40 transition-colors">
+                        <div class="w-12 h-12 rounded-xl bg-skyred/10 text-skyred flex items-center justify-center mb-6">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        </div>
+                        <h3 class="text-xl font-bold text-white mb-3">Sem fidelidade</h3>
+                        <p class="text-gray-400 text-sm leading-relaxed">Você tem o controle total da sua assinatura. Altere seu plano ou cancele quando quiser, direto pelo aplicativo, sem burocracia.</p>
+                    </div>
+                    <!-- Benefício 3 -->
+                    <div class="bg-skydark-800 border border-white/5 rounded-2xl p-8 hover:border-skyred/40 transition-colors">
+                        <div class="w-12 h-12 rounded-xl bg-skyred/10 text-skyred flex items-center justify-center mb-6">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                        </div>
+                        <h3 class="text-xl font-bold text-white mb-3">Conteúdo para toda a família</h3>
+                        <p class="text-gray-400 text-sm leading-relaxed">Perfis personalizados com controle parental para a garotada, além de esportes ao vivo, notícias e os maiores estúdios.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Rodapé Simples -->
+        <footer class="mt-auto bg-skydark-800 border-t border-white/5 py-10">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div class="flex items-center gap-1">
+                    <span class="text-xl font-black tracking-tighter text-white">SKY</span>
+                    <span class="text-xl font-black text-skyred">+</span>
+                </div>
+                <p class="text-xs text-gray-500 text-center sm:text-left">
+                    © 2026 SKY+. Todos os direitos reservados. Interface demonstrativa inspirada no serviço SKY+.
+                </p>
+                <div class="flex gap-4 text-xs text-gray-400">
+                    <a href="#" class="hover:text-white transition-colors">Termos</a>
+                    <a href="#" class="hover:text-white transition-colors">Privacidade</a>
+                    <a href="#" class="hover:text-white transition-colors">Ajuda</a>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL DE LOGIN (Ponte para o app.jsx)      -->
+    <!-- ========================================== -->
+    <div id="login-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4">
+        <!-- Backdrop -->
+        <div onclick="closeLoginModal()" class="absolute inset-0 bg-black/80 backdrop-blur-sm"></div>
+
+        <!-- Card de Login -->
+        <div class="relative z-10 w-full max-w-md bg-skydark-800 border border-white/10 rounded-3xl p-8 shadow-2xl">
+            <button onclick="closeLoginModal()" class="absolute top-5 right-5 text-gray-400 hover:text-white p-2 rounded-full hover:bg-white/5 transition-colors cursor-pointer">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+
+            <div class="text-center mb-8">
+                <div class="inline-flex items-center gap-0.5 mb-3">
+                    <span class="text-3xl font-black tracking-tighter text-white">SKY</span>
+                    <span class="text-3xl font-black text-skyred">+</span>
+                </div>
+                <h2 class="text-2xl font-bold text-white">Acesse sua conta</h2>
+                <p class="text-sm text-gray-400 mt-1">Entre para abrir o aplicativo principal (app.jsx)</p>
+            </div>
+
+            <form id="login-form" onsubmit="handleLogin(event)" class="space-y-5">
+                <div>
+                    <label for="email" class="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-2">E-mail ou CPF</label>
+                    <input id="email" type="email" value="cliente@skymais.com.br" required
+                           class="w-full px-4 py-3.5 bg-skydark-900 border border-white/10 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-skyred focus:border-transparent transition-all">
+                </div>
+                <div>
+                    <label for="password" class="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-2">Senha</label>
+                    <input id="password" type="password" value="••••••••" required
+                           class="w-full px-4 py-3.5 bg-skydark-900 border border-white/10 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-skyred focus:border-transparent transition-all">
+                </div>
+                <button type="submit" class="w-full py-4 bg-skyred hover:bg-skyred-hover text-white font-bold rounded-xl shadow-lg shadow-skyred/30 transition-all cursor-pointer flex items-center justify-center gap-2">
+                    Entrar no App
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- VISUALIZAÇÃO 2: APP INTERNO (app.jsx)      -->
+    <!-- ========================================== -->
+    <div id="app-view" class="hidden min-h-screen bg-skydark-900 flex-col">
+        <!-- Navbar do App Interno -->
+        <header class="sticky top-0 z-30 bg-skydark-800/95 backdrop-blur-md border-b border-white/5">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+                <div class="flex items-center gap-6">
+                    <div class="flex items-center gap-0.5">
+                        <span class="text-2xl font-black tracking-tighter text-white">SKY</span>
+                        <span class="text-2xl font-black text-skyred">+</span>
+                        <span class="ml-2 text-[10px] font-mono bg-white/10 text-gray-300 px-2 py-0.5 rounded">app.jsx</span>
+                    </div>
+                    <nav class="hidden sm:flex items-center gap-5 text-sm font-medium">
+                        <span class="text-white border-b-2 border-skyred py-5">Início</span>
+                        <span class="text-gray-400 hover:text-white cursor-pointer">Guia de TV</span>
+                        <span class="text-gray-400 hover:text-white cursor-pointer">Minha Lista</span>
+                    </nav>
+                </div>
+                <div class="flex items-center gap-4">
+                    <div class="hidden sm:flex items-center gap-2">
+                        <div class="w-8 h-8 rounded-full bg-skyred flex items-center justify-center text-xs font-bold text-white">US</div>
+                        <span id="user-display" class="text-sm text-gray-200 font-medium">cliente@skymais.com.br</span>
+                    </div>
+                    <button onclick="logout()" class="px-4 py-1.5 text-xs font-semibold text-gray-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-full transition-colors cursor-pointer">
+                        Sair
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Conteúdo Principal do App -->
+        <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
+            <!-- Player Simulado -->
+            <section class="relative rounded-3xl overflow-hidden bg-black border border-white/10 aspect-video max-h-[480px] w-full flex items-end shadow-2xl">
+                <img id="player-bg" src="https://images.unsplash.com/photo-1579952363873-27f3bade9f55?auto=format&fit=crop&w=1600&q=80"
+                     alt="Player Ao Vivo"
+                     class="absolute inset-0 w-full h-full object-cover opacity-70">
+                <div class="absolute inset-0 bg-gradient-to-t from-black via-black/30 to-transparent"></div>
+                <div class="relative z-10 p-6 sm:p-10 w-full flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                    <div>
+                        <div class="flex items-center gap-2 mb-2">
+                            <span class="px-2.5 py-0.5 text-[11px] font-bold bg-skyred text-white rounded-full flex items-center gap-1.5">
+                                <span class="w-1.5 h-1.5 rounded-full bg-white live-dot"></span> AO VIVO
+                            </span>
+                            <span id="now-playing-channel" class="text-sm font-bold text-gray-200">ESPN • HD</span>
+                        </div>
+                        <h1 id="now-playing-title" class="text-2xl sm:text-4xl font-extrabold text-white">Rodada Especial: Futebol Europeu</h1>
+                        <p class="text-sm text-gray-300 mt-1">Transmissão em alta definição • Áudio em Português</p>
+                    </div>
+                    <button onclick="togglePlayPause()" id="play-btn" class="px-6 py-3 bg-white text-black font-bold rounded-full hover:bg-gray-200 transition-colors flex items-center justify-center gap-2 cursor-pointer shrink-0">
+                        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                        Pausar
+                    </button>
+                </div>
+            </section>
+
+            <!-- Troca Rápida de Canais -->
+            <section>
+                <h2 class="text-lg font-bold text-white mb-4">Zapping Rápido — Canais ao Vivo</h2>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                    <button onclick="changeChannel('ESPN • HD', 'Rodada Especial: Futebol Europeu', 'https://images.unsplash.com/photo-1579952363873-27f3bade9f55?auto=format&fit=crop&w=1600&q=80')" class="text-left p-4 rounded-2xl bg-skydark-800 border border-skyred/60 hover:bg-skydark-700 transition-all cursor-pointer">
+                        <div class="text-sm font-black text-white">ESPN</div>
+                        <div class="text-xs text-gray-400 mt-1">Futebol Europeu</div>
+                    </button>
+                    <button onclick="changeChannel('HBO • 4K', 'Cinema em Casa: O Último Horizonte', 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=1600&q=80')" class="text-left p-4 rounded-2xl bg-skydark-800 border border-white/5 hover:border-skyred/40 hover:bg-skydark-700 transition-all cursor-pointer">
+                        <div class="text-sm font-black text-white">HBO</div>
+                        <div class="text-xs text-gray-400 mt-1">O Último Horizonte</div>
+                    </button>
+                    <button onclick="changeChannel('CNN BRASIL • HD', 'Plantão de Notícias 24h', 'https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&w=1600&q=80')" class="text-left p-4 rounded-2xl bg-skydark-800 border border-white/5 hover:border-skyred/40 hover:bg-skydark-700 transition-all cursor-pointer">
+                        <div class="text-sm font-black text-white">CNN BRASIL</div>
+                        <div class="text-xs text-gray-400 mt-1">Notícias 24h</div>
+                    </button>
+                    <button onclick="changeChannel('TNT • HD', 'Especial Cinema de Ação', 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1600&q=80')" class="text-left p-4 rounded-2xl bg-skydark-800 border border-white/5 hover:border-skyred/40 hover:bg-skydark-700 transition-all cursor-pointer">
+                        <div class="text-sm font-black text-white">TNT</div>
+                        <div class="text-xs text-gray-400 mt-1">Sombras da Cidade</div>
+                    </button>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Scripts de Interatividade -->
+    <script>
+        const landingView = document.getElementById('landing-view');
+        const appView = document.getElementById('app-view');
+        const loginModal = document.getElementById('login-modal');
+        const userDisplay = document.getElementById('user-display');
+        const navbar = document.getElementById('navbar');
+        let isPlaying = true;
+
+        // Sombra na navbar ao rolar a página
+        window.addEventListener('scroll', () => {
+            if (window.scrollY > 40) {
+                navbar.classList.add('bg-skydark-900/95', 'border-b', 'border-white/5');
+                navbar.classList.remove('bg-gradient-to-b');
+            } else {
+                navbar.classList.remove('bg-skydark-900/95', 'border-b', 'border-white/5');
+                navbar.classList.add('bg-gradient-to-b');
+            }
+        });
+
+        // Abrir Modal de Login
+        function openLoginModal() {
+            loginModal.classList.remove('hidden');
+            loginModal.classList.add('flex');
+        }
+
+        // Fechar Modal de Login
+        function closeLoginModal() {
+            loginModal.classList.add('hidden');
+            loginModal.classList.remove('flex');
+        }
+
+        // Simular Login e transição para app.jsx
+        function handleLogin(event) {
+            event.preventDefault();
+            const emailInput = document.getElementById('email').value;
+            userDisplay.textContent = emailInput || 'cliente@skymais.com.br';
+            closeLoginModal();
+            landingView.classList.add('hidden');
+            appView.classList.remove('hidden');
+            appView.classList.add('flex');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // Voltar para index.html (Logout)
+        function logout() {
+            appView.classList.add('hidden');
+            appView.classList.remove('flex');
+            landingView.classList.remove('hidden');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // Trocar canal no player do app.jsx
+        function changeChannel(channel, title, bgUrl) {
+            document.getElementById('now-playing-channel').textContent = channel;
+            document.getElementById('now-playing-title').textContent = title;
+            document.getElementById('player-bg').src = bgUrl;
+            isPlaying = true;
+            updatePlayButton();
+        }
+
+        // Alternar Play/Pause
+        function togglePlayPause() {
+            isPlaying = !isPlaying;
+            updatePlayButton();
+        }
+
+        function updatePlayButton() {
+            const btn = document.getElementById('play-btn');
+            if (isPlaying) {
+                btn.innerHTML = `<svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg> Pausar`;
+            } else {
+                btn.innerHTML = `<svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg> Assistir`;
+            }
+        }
+    </script>
+</body>
+</html>
