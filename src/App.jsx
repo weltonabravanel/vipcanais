@@ -262,6 +262,7 @@ const ChannelCard = React.memo(function ChannelCard({
 export default function App() {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [channelsLoading, setChannelsLoading] = useState(false);
   const [customChannels, setCustomChannels] = useState(() => readStorageArray(STORAGE_KEY_CUSTOM));
   const [favorites, setFavorites] = useState(() => readStorageArray(STORAGE_KEY_FAVS));
 
@@ -273,8 +274,10 @@ export default function App() {
   // Escuta login/logout em tempo real e carrega dados do banco
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-      setUser(currentUser);
       if (currentUser) {
+        setUser(currentUser);
+        setAuthLoading(false);
+        setChannelsLoading(true);
         try {
           const snap = await getDoc(doc(db, 'users', currentUser.uid));
           if (snap.exists()) {
@@ -284,22 +287,27 @@ export default function App() {
           }
         } catch (err) {
           console.error('Erro ao carregar dados do usuário:', err);
+        } finally {
+          setChannelsLoading(false);
         }
+      } else {
+        setUser(null);
+        setChannelsLoading(false);
+        setAuthLoading(false);
       }
-      setAuthLoading(false);
     });
     return () => unsubscribe();
   }, []);
 
   // Sincroniza favoritos e canais personalizados na nuvem
   useEffect(() => {
-    if (!user) return;
+    if (!user || channelsLoading) return;
     setDoc(
       doc(db, 'users', user.uid),
       { customChannels, favorites },
       { merge: true }
     ).catch((err) => console.error('Erro ao sincronizar no banco:', err));
-  }, [customChannels, favorites, user]);
+  }, [customChannels, favorites, user, channelsLoading]);
 
   const allChannels = useMemo(() => {
     const seen = new Set();
@@ -614,10 +622,21 @@ export default function App() {
     }
   };
 
-  if (authLoading) {
+  if (authLoading || channelsLoading) {
     return (
-      <div className="min-h-screen bg-[#070A10] flex items-center justify-center text-brand-green">
-        <Loader2 className="w-8 h-8 animate-spin" />
+      <div className="min-h-screen bg-[#070A10] flex flex-col items-center justify-center gap-4 text-slate-100 px-4">
+        <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-brand-green to-brand-yellow flex items-center justify-center shadow-lg shadow-brand-green/20">
+          <Tv className="w-8 h-8 text-black stroke-[2.5]" />
+        </div>
+        <div className="flex items-center gap-2.5 text-brand-green">
+          <Loader2 className="w-6 h-6 animate-spin" />
+          <span className="text-sm font-bold tracking-wide">
+            {channelsLoading ? 'Carregando seus canais...' : 'Verificando sua sessão...'}
+          </span>
+        </div>
+        <p className="text-xs text-slate-500">
+          Brasil<span className="text-brand-green font-semibold">Play</span> IPTV
+        </p>
       </div>
     );
   }

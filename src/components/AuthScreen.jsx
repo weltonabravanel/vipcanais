@@ -2,10 +2,11 @@ import React, { useState } from 'react';
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  sendPasswordResetEmail,
   updateProfile
 } from 'firebase/auth';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
-import { Tv, Mail, Lock, User, Eye, EyeOff, Loader2, ShieldCheck, AlertCircle } from 'lucide-react';
+import { Tv, Mail, Lock, User, Eye, EyeOff, Loader2, ShieldCheck, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { auth, db } from '../firebase';
 
 const getErrorMessage = (code) => {
@@ -20,8 +21,18 @@ const getErrorMessage = (code) => {
     case 'auth/wrong-password':
     case 'auth/invalid-credential':
       return 'E-mail ou senha incorretos.';
+    case 'auth/user-disabled':
+      return 'Esta conta foi desativada.';
     case 'auth/too-many-requests':
       return 'Muitas tentativas seguidas. Aguarde alguns instantes.';
+    case 'auth/operation-not-allowed':
+      return 'Login por E-mail/Senha não está ativado no Firebase Console.';
+    case 'auth/unauthorized-domain':
+      return 'Este domínio não está autorizado no Firebase Auth (Domínios autorizados).';
+    case 'auth/network-request-failed':
+      return 'Falha de conexão com a internet. Verifique sua rede e tente novamente.';
+    case 'auth/invalid-api-key':
+      return 'Chave de API do Firebase inválida. Verifique src/firebase.js.';
     default:
       return 'Ocorreu um erro ao autenticar. Tente novamente.';
   }
@@ -35,10 +46,31 @@ export default function AuthScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
+
+  const handlePasswordReset = async () => {
+    setError('');
+    setInfo('');
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      setError('Digite seu e-mail acima para receber o link de redefinição de senha.');
+      return;
+    }
+    setLoading(true);
+    try {
+      await sendPasswordResetEmail(auth, cleanEmail);
+      setInfo('E-mail de redefinição de senha enviado! Verifique sua caixa de entrada e spam.');
+    } catch (err) {
+      setError(getErrorMessage(err.code));
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setInfo('');
     setLoading(true);
 
     try {
@@ -54,22 +86,30 @@ export default function AuthScreen() {
 
         await updateProfile(user, { displayName: name.trim() });
 
-        await setDoc(doc(db, 'users', user.uid), {
-          uid: user.uid,
-          name: name.trim(),
-          email: email.trim().toLowerCase(),
-          customChannels: [],
-          favorites: [],
-          createdAt: serverTimestamp(),
-          lastLogin: serverTimestamp()
-        });
+        try {
+          await setDoc(doc(db, 'users', user.uid), {
+            uid: user.uid,
+            name: name.trim(),
+            email: email.trim().toLowerCase(),
+            customChannels: [],
+            favorites: [],
+            createdAt: serverTimestamp(),
+            lastLogin: serverTimestamp()
+          });
+        } catch (dbErr) {
+          console.warn('Usuário criado, mas houve erro ao salvar perfil no Firestore:', dbErr);
+        }
       } else {
         const userCredential = await signInWithEmailAndPassword(auth, email.trim(), password);
-        await setDoc(
-          doc(db, 'users', userCredential.user.uid),
-          { lastLogin: serverTimestamp() },
-          { merge: true }
-        );
+        try {
+          await setDoc(
+            doc(db, 'users', userCredential.user.uid),
+            { lastLogin: serverTimestamp() },
+            { merge: true }
+          );
+        } catch (dbErr) {
+          console.warn('Login efetuado, mas houve erro ao atualizar lastLogin no Firestore:', dbErr);
+        }
       }
     } catch (err) {
       setError(getErrorMessage(err.code));
@@ -101,6 +141,7 @@ export default function AuthScreen() {
             onClick={() => {
               setIsRegister(false);
               setError('');
+              setInfo('');
             }}
             className={`py-2 rounded-lg text-xs font-bold transition ${
               !isRegister
@@ -115,6 +156,7 @@ export default function AuthScreen() {
             onClick={() => {
               setIsRegister(true);
               setError('');
+              setInfo('');
             }}
             className={`py-2 rounded-lg text-xs font-bold transition ${
               isRegister
@@ -130,6 +172,13 @@ export default function AuthScreen() {
           <div className="mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/30 flex items-center gap-2 text-xs text-red-400">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
+          </div>
+        )}
+
+        {info && (
+          <div className="mb-4 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center gap-2 text-xs text-emerald-400">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{info}</span>
           </div>
         )}
 
@@ -171,9 +220,20 @@ export default function AuthScreen() {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-              Senha
-            </label>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-xs font-semibold text-slate-300">
+                Senha
+              </label>
+              {!isRegister && (
+                <button
+                  type="button"
+                  onClick={handlePasswordReset}
+                  className="text-[11px] font-semibold text-brand-green hover:underline"
+                >
+                  Esqueci minha senha
+                </button>
+              )}
+            </div>
             <div className="relative">
               <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
