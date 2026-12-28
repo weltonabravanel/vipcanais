@@ -21,7 +21,7 @@ import {
 } from '../utils/videoUtils';
 
 const MIN_VIEWERS = 10;
-const MAX_VIEWERS = 3254;
+const MAX_VIEWERS = 10541;
 
 function getRandomViewers(min = MIN_VIEWERS, max = MAX_VIEWERS) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
