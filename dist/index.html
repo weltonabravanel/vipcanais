@@ -136,8 +136,8 @@
             animation: pulse-br 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
         }
     </style>
-  <script type="module" crossorigin src="/sitedecanais/assets/index-BnkzeyEL.js"></script>
-  <link rel="stylesheet" crossorigin href="/sitedecanais/assets/index-_qyzc0Ds.css">
+  <script type="module" crossorigin src="/sitedecanais/assets/index-6ym_eUfu.js"></script>
+  <link rel="stylesheet" crossorigin href="/sitedecanais/assets/index-B-QR-ox-.css">
 </head>
 <body class="antialiased selection:bg-brgreen selection:text-white">
 
@@ -181,14 +181,15 @@
                     <!-- Links de Navegação (Desktop) -->
                     <nav class="hidden md:flex items-center space-x-8">
                         <a href="#inicio" class="text-sm font-medium text-white hover:text-bryellow transition-colors">Início</a>
+                        <a href="#planos" class="text-sm font-medium text-gray-300 hover:text-white transition-colors">Planos</a>
                         <a href="#canais" class="text-sm font-medium text-gray-300 hover:text-white transition-colors">Canais ao Vivo</a>
                         <a href="#destaques" class="text-sm font-medium text-gray-300 hover:text-white transition-colors">Filmes e Séries</a>
-                        <a href="#beneficios" class="text-sm font-medium text-gray-300 hover:text-white transition-colors">Esportes &amp; Benefícios</a>
+                        <a href="#beneficios" class="text-sm font-medium text-gray-300 hover:text-white transition-colors">Benefícios</a>
                     </nav>
 
                     <!-- Botão Entrar -->
                     <div class="flex items-center">
-                        <button type="button" onclick="enterAppDirect()" oncontextmenu="openLoginModal(); return false;" title="Clique para entrar direto (ou botão direito para login)" class="inline-flex px-4 py-2 text-xs font-semibold text-gray-200 hover:text-white bg-white/10 hover:bg-white/20 border border-white/15 rounded-full transition-all cursor-pointer">
+                        <button type="button" onclick="openQrTrialModal('Acesso Geral', 'R$ 9,90/mês', '10 canais')" oncontextmenu="openLoginModal(); return false;" title="Clique para ver o QR Code e 7 dias grátis" class="inline-flex px-4 py-2 text-xs font-semibold text-gray-200 hover:text-white bg-white/10 hover:bg-white/20 border border-white/15 rounded-full transition-all cursor-pointer">
                             Entrar
                         </button>
                     </div>
@@ -225,19 +226,137 @@
                         Assista aos melhores jogos de futebol, notícias em tempo real, filmes premiados e séries exclusivas na sua Smart TV, celular, tablet ou computador. Sem antenas e sem fidelidade.
                     </p>
                     <div class="flex flex-col sm:flex-row gap-4">
-                        <button type="button" onclick="enterAppDirect()" class="px-8 py-4 text-base font-bold text-white bg-brgreen hover:bg-brgreen-hover rounded-full transition-all shadow-xl shadow-brgreen/30 flex items-center justify-center gap-2 cursor-pointer">
-                            Entrar
+                        <a href="#planos" class="px-8 py-4 text-base font-bold text-white bg-brgreen hover:bg-brgreen-hover rounded-full transition-all shadow-xl shadow-brgreen/30 flex items-center justify-center gap-2 cursor-pointer">
+                            Ver planos mensais
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"></path>
                             </svg>
-                        </button>
-                        <a href="#beneficios" class="px-8 py-4 text-base font-bold text-white bg-white/10 hover:bg-white/20 border border-bryellow/30 backdrop-blur-md rounded-full transition-all flex items-center justify-center gap-2">
-                            Assine agora
                         </a>
+                        <button type="button" onclick="openQrTrialModal('Acesso 7 Dias Grátis', 'R$ 0,00 nos 7 primeiros dias', 'Cancele quando quiser')" class="px-8 py-4 text-base font-bold text-white bg-white/10 hover:bg-white/20 border border-bryellow/30 backdrop-blur-md rounded-full transition-all flex items-center justify-center gap-2 cursor-pointer">
+                            Testar 7 dias grátis
+                        </button>
                     </div>
                     <p class="text-xs text-gray-400 mt-5">
-                        A partir de <strong class="text-bryellow">R$ 24,90/mês</strong>. Cancele quando quiser.
+                        A partir de <strong class="text-bryellow">R$ 9,90/mês</strong>. Experimente 7 dias grátis e cancele quando quiser.
                     </p>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- SEÇÃO: PLANOS MENSAIS                      -->
+        <!-- ========================================== -->
+        <section id="planos" class="py-16 sm:py-24 bg-black/40 backdrop-blur-sm border-y border-white/5 relative">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="text-center max-w-2xl mx-auto mb-14">
+                    <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brgreen/15 border border-brgreen/30 text-xs font-bold text-bryellow uppercase tracking-wider mb-4">
+                        Planos Mensais • Sem Fidelidade
+                    </span>
+                    <h2 class="text-3xl sm:text-4xl font-extrabold text-white">Escolha o plano ideal para você</h2>
+                    <p class="text-gray-400 mt-3 text-sm sm:text-base">
+                        Ao entrar, você recebe o QR Code de ativação e pode escolher testar <strong class="text-white">7 dias grátis</strong> — cancele quando quiser.
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-8 items-stretch">
+                    <!-- Plano 1: R$ 9,90 (10 canais) -->
+                    <div class="card-hover bg-brdark-800/90 backdrop-blur-md border border-white/10 rounded-3xl p-8 flex flex-col justify-between">
+                        <div>
+                            <div class="flex items-center justify-between mb-4">
+                                <span class="text-sm font-bold text-gray-300 uppercase tracking-wider">Plano Básico</span>
+                                <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-white/10 text-gray-200">10 canais</span>
+                            </div>
+                            <div class="flex items-baseline gap-1 mb-6">
+                                <span class="text-lg font-semibold text-gray-400">R$</span>
+                                <span class="text-5xl font-black tracking-tight text-white">9,90</span>
+                                <span class="text-sm text-gray-400">/mês</span>
+                            </div>
+                            <ul class="space-y-3 text-sm text-gray-300 mb-8">
+                                <li class="flex items-center gap-2.5">
+                                    <svg class="w-4 h-4 text-brgreen shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                    <span><strong>10 canais</strong> ao vivo selecionados</span>
+                                </li>
+                                <li class="flex items-center gap-2.5">
+                                    <svg class="w-4 h-4 text-brgreen shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                    <span>Assista no celular, PC ou Smart TV</span>
+                                </li>
+                                <li class="flex items-center gap-2.5">
+                                    <svg class="w-4 h-4 text-brgreen shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                    <span>7 dias grátis após entrar</span>
+                                </li>
+                            </ul>
+                        </div>
+                        <button type="button" onclick="openQrTrialModal('Plano Básico', 'R$ 9,90/mês', '10 canais ao vivo')" class="w-full py-3.5 rounded-full font-bold text-white bg-white/10 hover:bg-brgreen border border-white/15 hover:border-brgreen transition-all cursor-pointer">
+                            Entrar
+                        </button>
+                    </div>
+
+                    <!-- Plano 2: R$ 29,90 (40 canais) -->
+                    <div class="card-hover bg-gradient-to-b from-brdark-700/95 to-brdark-800/95 backdrop-blur-md border-2 border-bryellow/60 rounded-3xl p-8 flex flex-col justify-between relative shadow-2xl shadow-brgreen/20">
+                        <span class="absolute -top-3.5 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full bg-bryellow text-black text-[11px] font-black uppercase tracking-wider shadow-lg">
+                            Mais Popular
+                        </span>
+                        <div>
+                            <div class="flex items-center justify-between mb-4 mt-2">
+                                <span class="text-sm font-bold text-bryellow uppercase tracking-wider">Plano Família</span>
+                                <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-bryellow/20 text-bryellow">40 canais</span>
+                            </div>
+                            <div class="flex items-baseline gap-1 mb-6">
+                                <span class="text-lg font-semibold text-gray-300">R$</span>
+                                <span class="text-5xl font-black tracking-tight text-white">29,90</span>
+                                <span class="text-sm text-gray-400">/mês</span>
+                            </div>
+                            <ul class="space-y-3 text-sm text-gray-200 mb-8">
+                                <li class="flex items-center gap-2.5">
+                                    <svg class="w-4 h-4 text-bryellow shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                    <span><strong>40 canais</strong> ao vivo em HD e Full HD</span>
+                                </li>
+                                <li class="flex items-center gap-2.5">
+                                    <svg class="w-4 h-4 text-bryellow shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                    <span>Esportes, filmes, séries e notícias</span>
+                                </li>
+                                <li class="flex items-center gap-2.5">
+                                    <svg class="w-4 h-4 text-bryellow shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                    <span>7 dias grátis • cancele quando quiser</span>
+                                </li>
+                            </ul>
+                        </div>
+                        <button type="button" onclick="openQrTrialModal('Plano Família', 'R$ 29,90/mês', '40 canais ao vivo')" class="w-full py-3.5 rounded-full font-bold text-white bg-brgreen hover:bg-brgreen-hover shadow-lg shadow-brgreen/30 transition-all cursor-pointer">
+                            Entrar
+                        </button>
+                    </div>
+
+                    <!-- Plano 3: R$ 59,90 (Todos os canais disponíveis) -->
+                    <div class="card-hover bg-brdark-800/90 backdrop-blur-md border border-brgreen/40 rounded-3xl p-8 flex flex-col justify-between">
+                        <div>
+                            <div class="flex items-center justify-between mb-4">
+                                <span class="text-sm font-bold text-brgreen uppercase tracking-wider">Plano Total</span>
+                                <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-brgreen/20 text-green-300">Todos os canais</span>
+                            </div>
+                            <div class="flex items-baseline gap-1 mb-6">
+                                <span class="text-lg font-semibold text-gray-400">R$</span>
+                                <span class="text-5xl font-black tracking-tight text-white">59,90</span>
+                                <span class="text-sm text-gray-400">/mês</span>
+                            </div>
+                            <ul class="space-y-3 text-sm text-gray-300 mb-8">
+                                <li class="flex items-center gap-2.5">
+                                    <svg class="w-4 h-4 text-brgreen shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                    <span><strong>Todos os canais disponíveis</strong> liberados</span>
+                                </li>
+                                <li class="flex items-center gap-2.5">
+                                    <svg class="w-4 h-4 text-brgreen shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                    <span>Máxima qualidade de imagem (HD / 4K)</span>
+                                </li>
+                                <li class="flex items-center gap-2.5">
+                                    <svg class="w-4 h-4 text-brgreen shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                    <span>7 dias grátis • cancele quando quiser</span>
+                                </li>
+                            </ul>
+                        </div>
+                        <button type="button" onclick="openQrTrialModal('Plano Total', 'R$ 59,90/mês', 'Todos os canais disponíveis')" class="w-full py-3.5 rounded-full font-bold text-black bg-bryellow hover:bg-bryellow-hover shadow-lg shadow-bryellow/20 transition-all cursor-pointer">
+                            Entrar
+                        </button>
+                    </div>
                 </div>
             </div>
         </section>
@@ -370,7 +489,7 @@
             </div>
         </section>
 
-        <!-- Seção: Planos e Benefícios -->
+        <!-- Seção: Benefícios -->
         <section id="beneficios" class="py-20 bg-transparent">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                 <div class="text-center max-w-2xl mx-auto mb-16">
@@ -426,7 +545,54 @@
     </div>
 
     <!-- ========================================== -->
-    <!-- MODAL ENTRAR -> ABRE O APP.JSX             -->
+    <!-- MODAL QR CODE + 7 DIAS GRÁTIS              -->
+    <!-- ========================================== -->
+    <div id="qr-trial-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4">
+        <div onclick="closeQrTrialModal()" class="absolute inset-0 bg-black/85 backdrop-blur-md"></div>
+
+        <div class="relative z-10 w-full max-w-md bg-brdark-800 border border-brgreen/40 rounded-3xl p-7 shadow-2xl shadow-brgreen/20 text-center">
+            <button type="button" onclick="closeQrTrialModal()" class="absolute top-4 right-4 text-gray-400 hover:text-white p-2 rounded-full hover:bg-white/10 transition-colors cursor-pointer" aria-label="Fechar">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+
+            <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brgreen/20 border border-brgreen/40 text-xs font-bold text-bryellow uppercase tracking-wider mb-3">
+                QR Code de Ativação
+            </span>
+            <h2 id="qr-plan-title" class="text-2xl font-black text-white">Plano Selecionado</h2>
+            <p id="qr-plan-subtitle" class="text-sm text-gray-300 mt-1 mb-5">R$ 29,90/mês • 40 canais ao vivo</p>
+
+            <!-- QR Code -->
+            <div class="bg-white rounded-2xl p-4 inline-flex items-center justify-center shadow-xl mx-auto mb-5">
+                <img src="https://radiojobs.com.br/qr2.png" alt="QR Code Brasil Play" class="w-48 h-48 object-contain rounded-lg">
+            </div>
+
+            <!-- Escolha de 7 dias grátis -->
+            <div class="bg-brdark-900/80 border border-bryellow/30 rounded-2xl p-4 mb-5 text-left">
+                <label class="flex items-start gap-3 cursor-pointer">
+                    <input id="free-trial-checkbox" type="checkbox" checked class="mt-1 w-5 h-5 accent-brgreen rounded cursor-pointer">
+                    <div>
+                        <span class="block text-sm font-bold text-bryellow">Usar 7 dias de acesso gratuitamente</span>
+                        <span class="block text-xs text-gray-300 mt-0.5 leading-relaxed">
+                            Ative seu teste gratuito agora e aproveite os canais. Você pode <strong>cancelar quando quiser</strong>, sem custo.
+                        </span>
+                    </div>
+                </label>
+            </div>
+
+            <div class="space-y-3">
+                <button type="button" onclick="confirmQrAndEnterApp()" class="w-full py-3.5 bg-brgreen hover:bg-brgreen-hover text-white font-bold rounded-full shadow-lg shadow-brgreen/30 transition-all cursor-pointer flex items-center justify-center gap-2">
+                    <span id="qr-confirm-btn-text">Começar 7 dias grátis e Entrar</span>
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+                </button>
+                <button type="button" onclick="closeQrTrialModal()" class="w-full py-2.5 text-xs font-semibold text-gray-400 hover:text-white transition-colors cursor-pointer">
+                    Voltar aos planos
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL ENTRAR (LOGIN) -> ABRE O APP.JSX     -->
     <!-- ========================================== -->
     <div id="login-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4">
         <div onclick="closeLoginModal()" class="absolute inset-0 bg-black/80 backdrop-blur-sm"></div>
@@ -473,10 +639,18 @@
 
     <script>
         const APP_STORAGE_KEY = 'brasilplay_entered_app';
+        const PLAN_STORAGE_KEY = 'brasilplay_selected_plan';
         const landingView = document.getElementById('landing-view');
         const loginModal = document.getElementById('login-modal');
+        const qrTrialModal = document.getElementById('qr-trial-modal');
+        const qrPlanTitle = document.getElementById('qr-plan-title');
+        const qrPlanSubtitle = document.getElementById('qr-plan-subtitle');
+        const freeTrialCheckbox = document.getElementById('free-trial-checkbox');
+        const qrConfirmBtnText = document.getElementById('qr-confirm-btn-text');
         const rootEl = document.getElementById('root');
         const navbar = document.getElementById('navbar');
+
+        let currentSelectedPlan = { name: 'Plano Família', price: 'R$ 29,90/mês', details: '40 canais ao vivo' };
 
         window.addEventListener('scroll', () => {
             if (!navbar) return;
@@ -488,6 +662,44 @@
                 navbar.classList.add('bg-gradient-to-b');
             }
         });
+
+        function updateTrialButtonLabel() {
+            if (!freeTrialCheckbox || !qrConfirmBtnText) return;
+            qrConfirmBtnText.textContent = freeTrialCheckbox.checked
+                ? 'Começar 7 dias grátis e Entrar'
+                : 'Já paguei via QR Code e Entrar';
+        }
+
+        if (freeTrialCheckbox) {
+            freeTrialCheckbox.addEventListener('change', updateTrialButtonLabel);
+        }
+
+        function openQrTrialModal(name, price, details) {
+            currentSelectedPlan = { name, price, details };
+            if (qrPlanTitle) qrPlanTitle.textContent = name;
+            if (qrPlanSubtitle) qrPlanSubtitle.textContent = `${price} • ${details}`;
+            if (freeTrialCheckbox) freeTrialCheckbox.checked = true;
+            updateTrialButtonLabel();
+            qrTrialModal.classList.remove('hidden');
+            qrTrialModal.classList.add('flex');
+        }
+
+        function closeQrTrialModal() {
+            qrTrialModal.classList.add('hidden');
+            qrTrialModal.classList.remove('flex');
+        }
+
+        function confirmQrAndEnterApp() {
+            const trialEnabled = freeTrialCheckbox ? freeTrialCheckbox.checked : true;
+            localStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify({
+                ...currentSelectedPlan,
+                freeTrial7Days: trialEnabled,
+                canCancelAnytime: true,
+                activatedAt: new Date().toISOString()
+            }));
+            closeQrTrialModal();
+            activateReactApp();
+        }
 
         function openLoginModal() {
             loginModal.classList.remove('hidden');
@@ -505,6 +717,7 @@
                 history.replaceState(null, '', '#app');
             }
             closeLoginModal();
+            closeQrTrialModal();
             landingView.classList.add('hidden');
             rootEl.classList.remove('hidden');
             window.dispatchEvent(new Event('brasilplay:enter-app'));
