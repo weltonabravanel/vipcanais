@@ -33,8 +33,14 @@ import {
   FolderHeart,
   Menu,
   X,
-  CornerDownLeft
+  CornerDownLeft,
+  LogOut,
+  Loader2
 } from 'lucide-react';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { auth, db } from './firebase';
+import AuthScreen from './components/AuthScreen';
 import UniversalPlayer from './components/UniversalPlayer';
 import AddChannelModal from './components/AddChannelModal';
 import { DEFAULT_CHANNELS, CATEGORIES } from './data/defaultChannels';
@@ -42,7 +48,6 @@ import { DEFAULT_CHANNELS, CATEGORIES } from './data/defaultChannels';
 const STORAGE_KEY_CUSTOM = 'brasilplay_custom_channels_v1';
 const STORAGE_KEY_FAVS = 'brasilplay_favorite_ids_v1';
 
-// Normaliza texto: remove acentos, converte para minúsculas e limpa espaços extras
 const normalizeText = (value = '') =>
   String(value)
     .normalize('NFD')
@@ -52,7 +57,6 @@ const normalizeText = (value = '') =>
     .replace(/\s+/g, ' ')
     .trim();
 
-// Extrai o caminho (pathname) e segmentos de uma URL/caminho para busca correspondente
 const extractPathInfo = (rawUrl = '') => {
   const value = String(rawUrl || '').trim();
   if (!value) return { pathText: '', segments: [] };
@@ -80,7 +84,6 @@ const extractPathInfo = (rawUrl = '') => {
   return { pathText: normalizedPath, segments };
 };
 
-// Extrai frases exatas entre aspas e palavras/caminhos individuais da busca
 const parseSearchQuery = (rawQuery) => {
   const raw = String(rawQuery || '').trim();
   if (!raw) {
@@ -128,7 +131,6 @@ const writeStorageArray = (key, value) => {
   }
 };
 
-// Mapeia ícones para as categorias no estilo portal
 const getCategoryIcon = (category) => {
   const name = normalizeText(category);
   if (name.includes('todos')) return Tv;
@@ -143,7 +145,6 @@ const getCategoryIcon = (category) => {
   return Flame;
 };
 
-// Componente de Logo da Emissora com fallback automático
 const ChannelLogo = React.memo(function ChannelLogo({
   src,
   alt,
@@ -172,7 +173,6 @@ const ChannelLogo = React.memo(function ChannelLogo({
   );
 });
 
-// Card memoizado para a grade principal abaixo do player
 const ChannelCard = React.memo(function ChannelCard({
   ch,
   isActive,
@@ -260,6 +260,8 @@ const ChannelCard = React.memo(function ChannelCard({
 });
 
 export default function App() {
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
   const [customChannels, setCustomChannels] = useState(() => readStorageArray(STORAGE_KEY_CUSTOM));
   const [favorites, setFavorites] = useState(() => readStorageArray(STORAGE_KEY_FAVS));
 
@@ -267,6 +269,37 @@ export default function App() {
   const mobileSearchRef = useRef(null);
   const sidebarResultsRef = useRef(null);
   const shareTimeoutRef = useRef(null);
+
+  // Escuta login/logout em tempo real e carrega dados do banco
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+      setUser(currentUser);
+      if (currentUser) {
+        try {
+          const snap = await getDoc(doc(db, 'users', currentUser.uid));
+          if (snap.exists()) {
+            const data = snap.data();
+            if (Array.isArray(data.customChannels)) setCustomChannels(data.customChannels);
+            if (Array.isArray(data.favorites)) setFavorites(data.favorites);
+          }
+        } catch (err) {
+          console.error('Erro ao carregar dados do usuário:', err);
+        }
+      }
+      setAuthLoading(false);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // Sincroniza favoritos e canais personalizados na nuvem
+  useEffect(() => {
+    if (!user) return;
+    setDoc(
+      doc(db, 'users', user.uid),
+      { customChannels, favorites },
+      { merge: true }
+    ).catch((err) => console.error('Erro ao sincronizar no banco:', err));
+  }, [customChannels, favorites, user]);
 
   const allChannels = useMemo(() => {
     const seen = new Set();
@@ -279,7 +312,6 @@ export default function App() {
     return merged;
   }, [customChannels]);
 
-  // Pré-indexação rápida para busca instantânea por nome, categoria, descrição e caminho
   const indexedChannels = useMemo(() => {
     return allChannels.map((ch) => {
       const normName = normalizeText(ch.name);
@@ -352,7 +384,6 @@ export default function App() {
     }
   }, []);
 
-  // Volta a rolagem da busca lateral para o topo ao alterar filtros/busca
   useEffect(() => {
     if (sidebarResultsRef.current) {
       sidebarResultsRef.current.scrollTop = 0;
@@ -399,7 +430,6 @@ export default function App() {
     setActiveChannelId((currentId) => (currentId === id ? null : currentId));
   }, []);
 
-  // Busca unificada (alimenta tanto a busca lateral quanto a grade inferior)
   const filteredChannels = useMemo(() => {
     const { exactPhrases, terms, rawNormalized, cleanFullQuery } =
       parseSearchQuery(deferredSearchQuery);
@@ -417,7 +447,6 @@ export default function App() {
         continue;
       }
 
-      // Quando não há busca digitada, aplica filtro de categoria normalmente
       if (!isSearching) {
         const matchesCategory =
           selectedCategory === 'Todos' ||
@@ -430,7 +459,6 @@ export default function App() {
         continue;
       }
 
-      // Valida frases exatas
       let matchesAll = true;
       for (let p = 0; p < exactPhrases.length; p++) {
         const phrase = exactPhrases[p];
@@ -441,7 +469,6 @@ export default function App() {
       }
       if (!matchesAll) continue;
 
-      // Valida termos e caminhos correspondentes
       for (let t = 0; t < terms.length; t++) {
         const term = terms[t];
         const inText = searchableText.includes(term);
@@ -466,7 +493,6 @@ export default function App() {
         if (normDesc.includes(cleanFullQuery)) score += 12;
       }
 
-      // Leve bônus para categoria selecionada quando o usuário busca algo genérico
       if (
         selectedCategory !== 'Todos' &&
         (selectedCategory === 'Meus Canais'
@@ -538,7 +564,6 @@ export default function App() {
     [filteredChannels, allChannels, activeChannel]
   );
 
-  // Atalhos globais de teclado: "/" ou Ctrl+K busca | ← / → zapping rápido
   useEffect(() => {
     const onKeyDown = (e) => {
       const target = e.target;
@@ -589,9 +614,20 @@ export default function App() {
     }
   };
 
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-[#070A10] flex items-center justify-center text-brand-green">
+        <Loader2 className="w-8 h-8 animate-spin" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <AuthScreen />;
+  }
+
   return (
     <div className="min-h-screen bg-[#070A10] text-slate-100 flex flex-col font-sans selection:bg-brand-green selection:text-black">
-      {/* Topbar Oficial */}
       <header className="sticky top-0 z-40 h-16 bg-[#0B0F17]/95 backdrop-blur-md border-b border-white/10">
         <div className="max-w-[1600px] mx-auto px-4 h-full flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 shrink-0">
@@ -641,7 +677,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* Busca Global */}
           <div className="flex-1 max-w-xl relative hidden md:block">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
@@ -678,7 +713,6 @@ export default function App() {
             )}
           </div>
 
-          {/* Ações */}
           <div className="flex items-center gap-2 shrink-0">
             <div className="hidden xl:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 border border-white/5 text-xs text-slate-300">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -714,13 +748,21 @@ export default function App() {
               <span className="hidden sm:inline">Adicionar Canal / M3U</span>
               <span className="sm:hidden">Adicionar</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => signOut(auth)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border border-white/10 bg-white/5 text-slate-300 hover:bg-red-500/20 hover:border-red-500/40 hover:text-red-400 transition"
+              title={`Sair (${user.email})`}
+            >
+              <LogOut className="w-4 h-4" />
+              <span className="hidden sm:inline">Sair</span>
+            </button>
           </div>
         </div>
       </header>
 
-      {/* Corpo Principal */}
       <div className="flex-1 max-w-[1600px] w-full mx-auto flex">
-        {/* Sidebar Desktop */}
         <aside className="hidden lg:flex flex-col w-60 shrink-0 border-r border-white/10 bg-[#090D14] sticky top-16 h-[calc(100vh-4rem)] overflow-y-auto p-3">
           <p className="px-3 mb-2 text-[10px] font-bold uppercase tracking-widest text-slate-500">
             Categorias de TV
@@ -776,7 +818,6 @@ export default function App() {
           </div>
         </aside>
 
-        {/* Drawer Mobile */}
         {isMobileMenuOpen && (
           <div className="fixed inset-0 z-50 lg:hidden flex">
             <div
@@ -826,9 +867,7 @@ export default function App() {
           </div>
         )}
 
-        {/* Área Principal */}
         <main className="flex-1 min-w-0 p-4 sm:p-6 space-y-6">
-          {/* Busca Mobile */}
           <div className="md:hidden relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
@@ -851,7 +890,6 @@ export default function App() {
             )}
           </div>
 
-          {/* Player + Busca Lateral */}
           <section className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
             <div className={`${isTheaterMode ? 'xl:col-span-12' : 'xl:col-span-8'} space-y-3 transition-all`}>
               <div className="rounded-xl overflow-hidden bg-black border border-white/10 shadow-2xl shadow-black/60">
@@ -970,7 +1008,6 @@ export default function App() {
               )}
             </div>
 
-            {/* Busca Lateral */}
             {!isTheaterMode && (
               <aside className="xl:col-span-4 rounded-xl bg-[#0D131F] border border-white/10 flex flex-col max-h-[540px] overflow-hidden">
                 <div className="px-4 py-3 border-b border-white/10 bg-[#0A0F18] flex items-center justify-between gap-2">
@@ -1081,7 +1118,6 @@ export default function App() {
             )}
           </section>
 
-          {/* Barra Rápida de Categorias (Mobile/Tablet) */}
           <section className="flex lg:hidden items-center gap-2 overflow-x-auto pb-1">
             {CATEGORIES.map((cat) => (
               <button
@@ -1102,7 +1138,6 @@ export default function App() {
             ))}
           </section>
 
-          {/* Grade Completa Abaixo do Player (Sincronizada com a Busca Lateral) */}
           <section>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 pb-3 border-b border-white/10">
               <div className="flex items-center gap-2.5">
@@ -1148,7 +1183,6 @@ export default function App() {
         </main>
       </div>
 
-      {/* Footer Oficial */}
       <footer className="border-t border-white/10 bg-[#05080D] py-5">
         <div className="max-w-[1600px] mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
           <div className="flex items-center gap-2">
@@ -1166,7 +1200,6 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Modal de Adição de Canais / M3U */}
       <AddChannelModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}

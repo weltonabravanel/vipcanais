@@ -1,0 +1,18 @@
+{
+  "_meta": {
+    "description": "Banco de dados local de usuários e senhas do BrasilPlay IPTV.",
+    "hashAlgorithm": "SHA-256",
+    "updatedAt": "2026-12-28T00:00:00.000Z"
+  },
+  "users": [
+    {
+      "id": "usr_admin_seed",
+      "username": "admin",
+      "name": "Admin",
+      "email": "admin",
+      "passwordHash": "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9",
+      "role": "admin",
+      "createdAt": "2026-12-28T00:00:00.000Z"
+    }
+  ]
+}
