@@ -45,7 +45,8 @@ import {
   ThumbsUp,
   ThumbsDown,
   Instagram,
-  Facebook
+  Facebook,
+  Linkedin
 } from 'lucide-react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
@@ -117,6 +118,13 @@ const PLANS = [
 const XIcon = ({ className = 'w-3.5 h-3.5' }) => (
   <svg viewBox="0 0 24 24" aria-hidden="true" className={className} fill="currentColor">
     <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+  </svg>
+);
+
+// Ícone oficial do WhatsApp em SVG compacto
+const WhatsAppIcon = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" className={className} fill="currentColor">
+    <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2zm5.79 14.12c-.24.68-1.41 1.3-1.94 1.38-.49.07-1.12.1-1.81-.11-.42-.13-.95-.31-1.63-.6-2.87-1.24-4.74-4.13-4.88-4.32-.14-.19-1.16-1.55-1.16-2.95 0-1.4.73-2.09.99-2.37.26-.28.57-.35.76-.35.19 0 .38 0 .54.01.17.01.41-.07.64.49.24.57.81 1.97.88 2.12.07.14.12.31.02.5-.1.19-.14.31-.28.48-.14.17-.3.37-.43.5-.14.14-.29.29-.12.57.17.28.74 1.22 1.59 1.98 1.09.97 2.01 1.27 2.29 1.42.28.14.45.12.62-.07.17-.19.71-.83.9-1.12.19-.28.38-.24.64-.14.26.1 1.66.78 1.94.92.28.14.47.21.54.33.07.12.07.68-.17 1.36z" />
   </svg>
 );
 
@@ -351,6 +359,19 @@ const ChannelCard = React.memo(function ChannelCard({
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
+  const handleShareLinkedIn = (e) => {
+    e.stopPropagation();
+    const url = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(pageUrl)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleShareWhatsApp = (e) => {
+    e.stopPropagation();
+    const text = `${shareMessage} ${pageUrl}`;
+    const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
   return (
     <div
       role="button"
@@ -428,51 +449,57 @@ const ChannelCard = React.memo(function ChannelCard({
         {/* Barra de Curtidas, Descurtidas e Compartilhamento */}
         <div
           onClick={(e) => e.stopPropagation()}
-          className="pt-2 border-t border-white/10 flex items-center justify-between gap-1.5"
+          className="pt-2 border-t border-white/10 flex flex-col gap-2"
         >
           {/* Curtir / Descurtir */}
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={(e) => onVote(ch.id, 'like', e)}
-              title="Curtir canal"
-              className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-md text-[10px] font-bold transition ${
-                userVote === 'like'
-                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
-                  : 'bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white border border-transparent'
-              }`}
-            >
-              <ThumbsUp className={`w-3 h-3 ${userVote === 'like' ? 'fill-emerald-400' : ''}`} />
-              <span>{likesCount.toLocaleString('pt-BR')}</span>
-            </button>
+          <div className="flex items-center justify-between gap-1.5">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={(e) => onVote(ch.id, 'like', e)}
+                title="Curtir canal"
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-bold transition ${
+                  userVote === 'like'
+                    ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
+                    : 'bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white border border-transparent'
+                }`}
+              >
+                <ThumbsUp className={`w-3 h-3 ${userVote === 'like' ? 'fill-emerald-400' : ''}`} />
+                <span>{likesCount.toLocaleString('pt-BR')}</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={(e) => onVote(ch.id, 'dislike', e)}
-              title="Descurtir canal"
-              className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-md text-[10px] font-bold transition ${
-                userVote === 'dislike'
-                  ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40'
-                  : 'bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white border border-transparent'
-              }`}
-            >
-              <ThumbsDown className={`w-3 h-3 ${userVote === 'dislike' ? 'fill-rose-400' : ''}`} />
-              <span>{dislikesCount.toLocaleString('pt-BR')}</span>
-            </button>
+              <button
+                type="button"
+                onClick={(e) => onVote(ch.id, 'dislike', e)}
+                title="Descurtir canal"
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-bold transition ${
+                  userVote === 'dislike'
+                    ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40'
+                    : 'bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white border border-transparent'
+                }`}
+              >
+                <ThumbsDown className={`w-3 h-3 ${userVote === 'dislike' ? 'fill-rose-400' : ''}`} />
+                <span>{dislikesCount.toLocaleString('pt-BR')}</span>
+              </button>
+            </div>
+
+            <span className="text-[9px] font-semibold text-slate-500 uppercase tracking-wider">
+              Compartilhar
+            </span>
           </div>
 
-          {/* Botões de compartilhamento: Instagram, X, Facebook */}
-          <div className="flex items-center gap-1">
+          {/* Botões de compartilhamento: Instagram, X, Facebook, LinkedIn, WhatsApp */}
+          <div className="flex items-center justify-between gap-1">
             <button
               type="button"
               onClick={handleShareInstagram}
               title={igCopied ? 'Link copiado para o Instagram!' : 'Compartilhar no Instagram'}
-              className="p-1.5 rounded-md bg-white/5 hover:bg-gradient-to-tr hover:from-yellow-500 hover:via-pink-500 hover:to-purple-600 text-slate-300 hover:text-white transition"
+              className="flex-1 flex items-center justify-center p-1.5 rounded-md bg-white/5 hover:bg-gradient-to-tr hover:from-yellow-500 hover:via-pink-500 hover:to-purple-600 text-slate-300 hover:text-white transition"
             >
               {igCopied ? (
-                <Check className="w-3 h-3 text-emerald-400" />
+                <Check className="w-3.5 h-3.5 text-emerald-400" />
               ) : (
-                <Instagram className="w-3 h-3" />
+                <Instagram className="w-3.5 h-3.5" />
               )}
             </button>
 
@@ -480,18 +507,36 @@ const ChannelCard = React.memo(function ChannelCard({
               type="button"
               onClick={handleShareX}
               title="Compartilhar no X"
-              className="p-1.5 rounded-md bg-white/5 hover:bg-black text-slate-300 hover:text-white border border-transparent hover:border-white/20 transition"
+              className="flex-1 flex items-center justify-center p-1.5 rounded-md bg-white/5 hover:bg-black text-slate-300 hover:text-white border border-transparent hover:border-white/20 transition"
             >
-              <XIcon className="w-3 h-3" />
+              <XIcon className="w-3.5 h-3.5" />
             </button>
 
             <button
               type="button"
               onClick={handleShareFacebook}
               title="Compartilhar no Facebook"
-              className="p-1.5 rounded-md bg-white/5 hover:bg-[#1877F2] text-slate-300 hover:text-white transition"
+              className="flex-1 flex items-center justify-center p-1.5 rounded-md bg-white/5 hover:bg-[#1877F2] text-slate-300 hover:text-white transition"
             >
-              <Facebook className="w-3 h-3" />
+              <Facebook className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleShareLinkedIn}
+              title="Compartilhar no LinkedIn"
+              className="flex-1 flex items-center justify-center p-1.5 rounded-md bg-white/5 hover:bg-[#0A66C2] text-slate-300 hover:text-white transition"
+            >
+              <Linkedin className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleShareWhatsApp}
+              title="Compartilhar no WhatsApp"
+              className="flex-1 flex items-center justify-center p-1.5 rounded-md bg-white/5 hover:bg-[#25D366] text-slate-300 hover:text-white transition"
+            >
+              <WhatsAppIcon className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>

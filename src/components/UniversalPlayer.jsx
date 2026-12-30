@@ -11,7 +11,8 @@ import {
   Radio,
   ExternalLink,
   RefreshCw,
-  Users
+  Users,
+  Shield
 } from 'lucide-react';
 import {
   detectSourceType,
@@ -22,6 +23,13 @@ import {
 
 const MIN_VIEWERS = 10;
 const MAX_VIEWERS = 10541;
+
+// Proxies de fallback caso o servidor do canal bloqueie CORS.
+// Recomendação para produção: substitua pelo seu próprio endpoint (ex: '/api/proxy?url=')
+const CORS_PROXIES = [
+  (url) => `https://corsproxy.io/?${encodeURIComponent(url)}`,
+  (url) => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`
+];
 
 function getRandomViewers(min = MIN_VIEWERS, max = MAX_VIEWERS) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -35,6 +43,7 @@ export default function UniversalPlayer({ channel }) {
   const [isPlaying, setIsPlaying] = useState(true);
   const [isMuted, setIsMuted] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
+  const [proxyIndex, setProxyIndex] = useState(-1); // -1 = conexão direta
   const [viewerCount, setViewerCount] = useState(() => getRandomViewers());
 
   const detectedType = channel ? detectSourceType(channel.url) : 'unknown';
@@ -49,6 +58,11 @@ export default function UniversalPlayer({ channel }) {
     (channel?.url || '').toLowerCase().includes('.m3u8');
 
   const isEmbed = ['youtube', 'vimeo', 'twitch', 'iframe'].includes(sourceType) && !isHls;
+
+  // Reseta o proxy ao trocar de canal
+  useEffect(() => {
+    setProxyIndex(-1);
+  }, [channel?.url, channel?.id]);
 
   // Gera um número inicial aleatório ao trocar de canal e simula pequenas oscilações
   useEffect(() => {
@@ -80,21 +94,40 @@ export default function UniversalPlayer({ channel }) {
     const video = videoRef.current;
     if (!video) return;
 
-    // Limpa instância HLS anterior
     if (hlsRef.current) {
       hlsRef.current.destroy();
       hlsRef.current = null;
     }
+
+    // Define se usa URL direta ou através do proxy atual
+    const streamUrl =
+      proxyIndex >= 0 && proxyIndex < CORS_PROXIES.length
+        ? CORS_PROXIES[proxyIndex](channel.url)
+        : channel.url;
+
+    const tryNextProxyOrFail = (message) => {
+      if (proxyIndex + 1 < CORS_PROXIES.length) {
+        // Tenta o próximo proxy automaticamente sem mostrar erro
+        setProxyIndex((prev) => prev + 1);
+      } else {
+        setError(message);
+        setLoading(false);
+      }
+    };
 
     if (isHls && Hls.isSupported()) {
       const hls = new Hls({
         enableWorker: true,
         lowLatencyMode: true,
         backBufferLength: 90,
+        // Força requisições sem cookies/credenciais para evitar bloqueios de CORS
+        xhrSetup: (xhr) => {
+          xhr.withCredentials = false;
+        }
       });
       hlsRef.current = hls;
 
-      hls.loadSource(channel.url);
+      hls.loadSource(streamUrl);
       hls.attachMedia(video);
 
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
@@ -110,37 +143,37 @@ export default function UniversalPlayer({ channel }) {
         if (data.fatal) {
           switch (data.type) {
             case Hls.ErrorTypes.NETWORK_ERROR:
-              setError('Não foi possível conectar ao servidor do canal (pode estar offline ou bloqueado por CORS).');
-              setLoading(false);
               hls.destroy();
+              tryNextProxyOrFail('Não foi possível conectar ao servidor do canal. Ele pode estar offline no momento.');
               break;
             case Hls.ErrorTypes.MEDIA_ERROR:
               hls.recoverMediaError();
               break;
             default:
-              setError('Erro ao reproduzir este fluxo de vídeo. Verifique o link informado.');
-              setLoading(false);
               hls.destroy();
+              tryNextProxyOrFail('Erro ao reproduzir este fluxo de vídeo. Verifique o link informado.');
               break;
           }
         }
       });
     } else if (isHls && video.canPlayType('application/vnd.apple.mpegurl')) {
-      video.src = channel.url;
+      video.src = streamUrl;
       video.addEventListener('loadedmetadata', () => {
         setLoading(false);
         video.play().catch(() => {});
       });
+      video.onerror = () => {
+        tryNextProxyOrFail('Não foi possível abrir o canal no momento.');
+      };
     } else {
       // MP4, WebM, OGG direto
-      video.src = channel.url;
+      video.src = streamUrl;
       video.onloadeddata = () => {
         setLoading(false);
         video.play().catch(() => {});
       };
       video.onerror = () => {
-        setError('Formato não suportado ou link indisponível no momento.');
-        setLoading(false);
+        tryNextProxyOrFail('Formato não suportado ou link indisponível no momento.');
       };
     }
 
@@ -150,7 +183,7 @@ export default function UniversalPlayer({ channel }) {
         hlsRef.current = null;
       }
     };
-  }, [channel, isHls, isEmbed, retryKey]);
+  }, [channel, isHls, isEmbed, retryKey, proxyIndex]);
 
   const togglePlay = () => {
     const v = videoRef.current;
@@ -179,6 +212,11 @@ export default function UniversalPlayer({ channel }) {
     } else {
       document.exitFullscreen?.();
     }
+  };
+
+  const handleRetry = () => {
+    setProxyIndex(-1);
+    setRetryKey((k) => k + 1);
   };
 
   const renderEmbed = () => {
@@ -229,6 +267,12 @@ export default function UniversalPlayer({ channel }) {
         <span className="hidden sm:inline-block px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 text-slate-200 text-xs font-medium uppercase">
           {isHls ? 'hls / m3u8' : sourceType}
         </span>
+        {proxyIndex >= 0 && (
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-600/70 backdrop-blur-md text-white text-xs font-medium">
+            <Shield className="w-3 h-3" />
+            Rota Alternativa
+          </span>
+        )}
       </div>
 
       {/* Área do Vídeo */}
@@ -250,7 +294,11 @@ export default function UniversalPlayer({ channel }) {
       {loading && !error && (
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/70 backdrop-blur-sm">
           <Loader2 className="w-10 h-10 text-brand-green animate-spin mb-3" />
-          <p className="text-sm font-medium text-slate-200">Conectando ao sinal de {channel.name}...</p>
+          <p className="text-sm font-medium text-slate-200">
+            {proxyIndex >= 0
+              ? `Reconectando via rota alternativa (${proxyIndex + 1})...`
+              : `Conectando ao sinal de ${channel.name}...`}
+          </p>
         </div>
       )}
 
@@ -262,7 +310,7 @@ export default function UniversalPlayer({ channel }) {
           <p className="text-sm text-slate-400 max-w-md mb-5">{error}</p>
           <div className="flex flex-wrap items-center justify-center gap-3">
             <button
-              onClick={() => setRetryKey((k) => k + 1)}
+              onClick={handleRetry}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-green text-black font-bold text-sm hover:brightness-110 transition"
             >
               <RefreshCw className="w-4 h-4" />
