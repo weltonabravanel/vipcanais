@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Brasil Play | TV ao vivo e seus streamings favoritos em um só lugar</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brgreen: {
+                            DEFAULT: '#009C3B',
+                            hover: '#007E2F',
+                            glow: 'rgba(0, 156, 59, 0.35)'
+                        },
+                        bryellow: {
+                            DEFAULT: '#FFDF00',
+                            hover: '#E6C800'
+                        },
+                        brblue: {
+                            DEFAULT: '#002776'
+                        },
+                        brdark: {
+                            900: '#040907',
+                            800: '#08120E',
+                            700: '#0F1F18',
+                            600: '#182E24'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #040907;
+            color: #F3F4F6;
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+        }
+        /* Fundo fixo temático do Brasil (Verde, Amarelo e Azul) */
+        .brasil-global-bg {
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            pointer-events: none;
+            background:
+                radial-gradient(circle at 12% 18%, rgba(0, 156, 59, 0.28) 0%, transparent 45%),
+                radial-gradient(circle at 88% 22%, rgba(255, 223, 0, 0.16) 0%, transparent 42%),
+                radial-gradient(circle at 50% 85%, rgba(0, 39, 118, 0.38) 0%, transparent 55%),
+                linear-gradient(135deg, #040907 0%, #05160E 48%, #040A18 100%);
+        }
+        /* Padrão sutil de grade / sinal de transmissão */
+        .brasil-global-bg::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background-image:
+                linear-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+            background-size: 48px 48px;
+            mask-image: radial-gradient(circle at 50% 35%, black 30%, transparent 85%);
+            -webkit-mask-image: radial-gradient(circle at 50% 35%, black 30%, transparent 85%);
+        }
+        /* Losango estilizado sutil ao centro do fundo */
+        .brasil-diamond {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            width: 72vmin;
+            height: 72vmin;
+            transform: translate(-50%, -50%) rotate(45deg);
+            border: 1px solid rgba(255, 223, 0, 0.07);
+            background: linear-gradient(135deg, rgba(0, 156, 59, 0.05), rgba(255, 223, 0, 0.03));
+            z-index: -1;
+            pointer-events: none;
+        }
+        /* Marca d'água diagonal discreta BRASIL PLAY */
+        .brasil-watermark {
+            position: fixed;
+            inset: -20%;
+            z-index: -1;
+            pointer-events: none;
+            display: flex;
+            flex-wrap: wrap;
+            align-content: center;
+            justify-content: center;
+            gap: 5rem;
+            transform: rotate(-18deg);
+            opacity: 0.04;
+            -webkit-user-select: none;
+               -moz-user-select: none;
+                    user-select: none;
+            font-weight: 900;
+            font-size: clamp(2.2rem, 5vw, 4.5rem);
+            letter-spacing: -0.04em;
+            color: #ffffff;
+        }
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #040907;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #182E24;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #009C3B;
+        }
+        .card-hover {
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s ease;
+        }
+        .card-hover:hover {
+            transform: translateY(-6px) scale(1.02);
+            box-shadow: 0 20px 30px -10px rgba(0, 0, 0, 0.8), 0 0 18px rgba(0, 156, 59, 0.3);
+        }
+        @keyframes pulse-br {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+        .live-dot {
+            animation: pulse-br 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+    </style>
+  <script type="module" crossorigin src="/vipcanais/assets/index-0DgbLLdn.js"></script>
+  <link rel="stylesheet" crossorigin href="/vipcanais/assets/index-mtzCFtEr.css">
+</head>
+<body class="antialiased selection:bg-brgreen selection:text-white">
+
+    <!-- ========================================== -->
+    <!-- FUNDO FIXO TEMÁTICO BRASIL PLAY            -->
+    <!-- ========================================== -->
+    <div class="brasil-global-bg" aria-hidden="true"></div>
+    <div class="brasil-diamond" aria-hidden="true"></div>
+    <div class="brasil-watermark" aria-hidden="true">
+        <span>BRASIL <b class="text-bryellow">PLAY</b></span>
+        <span>BRASIL <b class="text-bryellow">PLAY</b></span>
+        <span>BRASIL <b class="text-bryellow">PLAY</b></span>
+        <span>BRASIL <b class="text-bryellow">PLAY</b></span>
+        <span>BRASIL <b class="text-bryellow">PLAY</b></span>
+        <span>BRASIL <b class="text-bryellow">PLAY</b></span>
+        <span>BRASIL <b class="text-bryellow">PLAY</b></span>
+        <span>BRASIL <b class="text-bryellow">PLAY</b></span>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- LANDING BRASIL PLAY (antes do App.jsx)     -->
+    <!-- ========================================== -->
+    <div id="landing-view" class="min-h-screen flex flex-col">
+
+        <!-- Cabeçalho Fixo (Navbar) -->
+        <header id="navbar" class="fixed top-0 left-0 right-0 z-40 transition-all duration-300 bg-gradient-to-b from-black/90 via-black/60 to-transparent backdrop-blur-sm">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="flex items-center justify-between h-20">
+                    <!-- Logo Brasil Play -->
+                    <a href="#inicio" class="flex items-center gap-2 group">
+                        <span class="w-8 h-8 rounded-lg bg-gradient-to-br from-brgreen via-bryellow to-brblue flex items-center justify-center shadow-lg shadow-brgreen/30 group-hover:scale-105 transition-transform">
+                            <svg class="w-4 h-4 text-black ml-0.5" fill="currentColor" viewBox="0 0 24 24">
+                                <path d="M8 5v14l11-7z"/>
+                            </svg>
+                        </span>
+                        <span class="text-2xl sm:text-3xl font-black tracking-tighter text-white">
+                            Brasil <span class="text-transparent bg-clip-text bg-gradient-to-r from-brgreen to-bryellow">Play</span>
+                        </span>
+                    </a>
+
+                    <!-- Links de Navegação (Desktop) -->
+                    <nav class="hidden md:flex items-center space-x-8">
+                        <a href="#inicio" class="text-sm font-medium text-white hover:text-bryellow transition-colors">Início</a>
+                        <a href="#planos" class="text-sm font-medium text-gray-300 hover:text-white transition-colors">Planos</a>
+                        <a href="#canais" class="text-sm font-medium text-gray-300 hover:text-white transition-colors">Canais ao Vivo</a>
+                        <a href="#destaques" class="text-sm font-medium text-gray-300 hover:text-white transition-colors">Filmes e Séries</a>
+                        <a href="#beneficios" class="text-sm font-medium text-gray-300 hover:text-white transition-colors">Benefícios</a>
+                    </nav>
+
+                    <!-- Botão Entrar -->
+                    <div class="flex items-center">
+                        <button type="button" onclick="openQrTrialModal('Acesso Geral', 'R$ 9,90/mês', '10 canais')" oncontextmenu="openLoginModal(); return false;" title="Clique para ver o QR Code e 7 dias grátis" class="inline-flex px-4 py-2 text-xs font-semibold text-gray-200 hover:text-white bg-white/10 hover:bg-white/20 border border-white/15 rounded-full transition-all cursor-pointer">
+                            Entrar
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Seção Hero (Banner Principal com Fundo Brasil) -->
+        <section id="inicio" class="relative min-h-[90vh] flex items-center pt-20 overflow-hidden">
+            <div class="absolute inset-0 z-0">
+                <img src="https://images.unsplash.com/photo-1574375927938-d5a98e8ffe85?auto=format&fit=crop&w=1920&q=80"
+                     alt="Brasil Play Streaming"
+                     onerror="this.src='https://placehold.co/1920x1080/05160E/FFDF00?text=Brasil+Play'"
+                     class="w-full h-full object-cover object-center opacity-30 scale-105 mix-blend-luminosity">
+                <!-- Camada verde, amarela e azul -->
+                <div class="absolute inset-0 bg-gradient-to-r from-[#040907] via-[#051b11]/85 to-[#002776]/35"></div>
+                <div class="absolute inset-0 bg-gradient-to-t from-[#040907] via-transparent to-[#040907]/60"></div>
+                <!-- Ondas de sinal estilizadas no canto direito -->
+                <div class="absolute -right-24 top-1/2 -translate-y-1/2 w-[520px] h-[520px] rounded-full border border-brgreen/25 opacity-70 pointer-events-none"></div>
+                <div class="absolute -right-10 top-1/2 -translate-y-1/2 w-[380px] h-[380px] rounded-full border border-bryellow/25 opacity-70 pointer-events-none"></div>
+                <div class="absolute right-10 top-1/2 -translate-y-1/2 w-[240px] h-[240px] rounded-full bg-brgreen/20 blur-2xl pointer-events-none"></div>
+            </div>
+
+            <div class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full py-16">
+                <div class="max-w-2xl">
+                    <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/10 text-xs font-semibold text-gray-200 mb-6">
+                        <span class="w-2 h-2 rounded-full bg-bryellow live-dot"></span>
+                        +90 canais ao vivo e milhares de títulos
+                    </span>
+                    <h1 class="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-[1.1] mb-6">
+                        TV ao vivo e seus streamings favoritos em um <span class="text-transparent bg-clip-text bg-gradient-to-r from-brgreen via-bryellow to-green-400">só lugar</span>
+                    </h1>
+                    <p class="text-lg sm:text-xl text-gray-300 mb-10 leading-relaxed">
+                        Assista aos melhores jogos de futebol, notícias em tempo real, filmes premiados e séries exclusivas na sua Smart TV, celular, tablet ou computador. Sem antenas e sem fidelidade.
+                    </p>
+                    <div class="flex flex-col sm:flex-row gap-4">
+                        <a href="#planos" class="px-8 py-4 text-base font-bold text-white bg-brgreen hover:bg-brgreen-hover rounded-full transition-all shadow-xl shadow-brgreen/30 flex items-center justify-center gap-2 cursor-pointer">
+                            Ver planos mensais
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"></path>
+                            </svg>
+                        </a>
+                        <button type="button" onclick="openQrTrialModal('Acesso 7 Dias Grátis', 'R$ 0,00 nos 7 primeiros dias', 'Cancele quando quiser')" class="px-8 py-4 text-base font-bold text-white bg-white/10 hover:bg-white/20 border border-bryellow/30 backdrop-blur-md rounded-full transition-all flex items-center justify-center gap-2 cursor-pointer">
+                            Testar 7 dias grátis
+                        </button>
+                    </div>
+                    <p class="text-xs text-gray-400 mt-5">
+                        A partir de <strong class="text-bryellow">R$ 9,90/mês</strong>. Experimente 7 dias grátis e cancele quando quiser.
+                    </p>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- SEÇÃO: PLANOS MENSAIS                      -->
+        <!-- ========================================== -->
+        <section id="planos" class="py-16 sm:py-24 bg-black/40 backdrop-blur-sm border-y border-white/5 relative">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="text-center max-w-2xl mx-auto mb-14">
+                    <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brgreen/15 border border-brgreen/30 text-xs font-bold text-bryellow uppercase tracking-wider mb-4">
+                        Planos Mensais • Sem Fidelidade
+                    </span>
+                    <h2 class="text-3xl sm:text-4xl font-extrabold text-white">Escolha o plano ideal para você</h2>
+                    <p class="text-gray-400 mt-3 text-sm sm:text-base">
+                        Ao entrar, você recebe o QR Code de ativação e pode escolher testar <strong class="text-white">7 dias grátis</strong> — cancele quando quiser.
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-8 items-stretch">
+                    <!-- Plano 1: R$ 9,90 (10 canais) -->
+                    <div class="card-hover bg-brdark-800/90 backdrop-blur-md border border-white/10 rounded-3xl p-8 flex flex-col justify-between">
+                        <div>
+                            <div class="flex items-center justify-between mb-4">
+                                <span class="text-sm font-bold text-gray-300 uppercase tracking-wider">Plano Básico</span>
+                                <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-white/10 text-gray-200">10 canais</span>
+                            </div>
+                            <div class="flex items-baseline gap-1 mb-6">
+                                <span class="text-lg font-semibold text-gray-400">R$</span>
+                                <span class="text-5xl font-black tracking-tight text-white">9,90</span>
+                                <span class="text-sm text-gray-400">/mês</span>
+                            </div>
+                            <ul class="space-y-3 text-sm text-gray-300 mb-8">
+                                <li class="flex items-center gap-2.5">
+                                    <svg class="w-4 h-4 text-brgreen shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                    <span><strong>10 canais</strong> ao vivo selecionados</span>
+                                </li>
+                                <li class="flex items-center gap-2.5">
+                                    <svg class="w-4 h-4 text-brgreen shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                    <span>Assista no celular, PC ou Smart TV</span>
+                                </li>
+                                <li class="flex items-center gap-2.5">
+                                    <svg class="w-4 h-4 text-brgreen shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                    <span>7 dias grátis após entrar</span>
+                                </li>
+                            </ul>
+                        </div>
+                        <button type="button" onclick="openQrTrialModal('Plano Básico', 'R$ 9,90/mês', '10 canais ao vivo')" class="w-full py-3.5 rounded-full font-bold text-white bg-white/10 hover:bg-brgreen border border-white/15 hover:border-brgreen transition-all cursor-pointer">
+                            Entrar
+                        </button>
+                    </div>
+
+                    <!-- Plano 2: R$ 29,90 (40 canais) -->
+                    <div class="card-hover bg-gradient-to-b from-brdark-700/95 to-brdark-800/95 backdrop-blur-md border-2 border-bryellow/60 rounded-3xl p-8 flex flex-col justify-between relative shadow-2xl shadow-brgreen/20">
+                        <span class="absolute -top-3.5 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full bg-bryellow text-black text-[11px] font-black uppercase tracking-wider shadow-lg">
+                            Mais Popular
+                        </span>
+                        <div>
+                            <div class="flex items-center justify-between mb-4 mt-2">
+                                <span class="text-sm font-bold text-bryellow uppercase tracking-wider">Plano Família</span>
+                                <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-bryellow/20 text-bryellow">40 canais</span>
+                            </div>
+                            <div class="flex items-baseline gap-1 mb-6">
+                                <span class="text-lg font-semibold text-gray-300">R$</span>
+                                <span class="text-5xl font-black tracking-tight text-white">29,90</span>
+                                <span class="text-sm text-gray-400">/mês</span>
+                            </div>
+                            <ul class="space-y-3 text-sm text-gray-200 mb-8">
+                                <li class="flex items-center gap-2.5">
+                                    <svg class="w-4 h-4 text-bryellow shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                    <span><strong>40 canais</strong> ao vivo em HD e Full HD</span>
+                                </li>
+                                <li class="flex items-center gap-2.5">
+                                    <svg class="w-4 h-4 text-bryellow shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                    <span>Esportes, filmes, séries e notícias</span>
+                                </li>
+                                <li class="flex items-center gap-2.5">
+                                    <svg class="w-4 h-4 text-bryellow shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                    <span>7 dias grátis • cancele quando quiser</span>
+                                </li>
+                            </ul>
+                        </div>
+                        <button type="button" onclick="openQrTrialModal('Plano Família', 'R$ 29,90/mês', '40 canais ao vivo')" class="w-full py-3.5 rounded-full font-bold text-white bg-brgreen hover:bg-brgreen-hover shadow-lg shadow-brgreen/30 transition-all cursor-pointer">
+                            Entrar
+                        </button>
+                    </div>
+
+                    <!-- Plano 3: R$ 59,90 (Todos os canais disponíveis) -->
+                    <div class="card-hover bg-brdark-800/90 backdrop-blur-md border border-brgreen/40 rounded-3xl p-8 flex flex-col justify-between">
+                        <div>
+                            <div class="flex items-center justify-between mb-4">
+                                <span class="text-sm font-bold text-brgreen uppercase tracking-wider">Plano Total</span>
+                                <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-brgreen/20 text-green-300">Todos os canais</span>
+                            </div>
+                            <div class="flex items-baseline gap-1 mb-6">
+                                <span class="text-lg font-semibold text-gray-400">R$</span>
+                                <span class="text-5xl font-black tracking-tight text-white">59,90</span>
+                                <span class="text-sm text-gray-400">/mês</span>
+                            </div>
+                            <ul class="space-y-3 text-sm text-gray-300 mb-8">
+                                <li class="flex items-center gap-2.5">
+                                    <svg class="w-4 h-4 text-brgreen shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                    <span><strong>Todos os canais disponíveis</strong> liberados</span>
+                                </li>
+                                <li class="flex items-center gap-2.5">
+                                    <svg class="w-4 h-4 text-brgreen shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                    <span>Máxima qualidade de imagem (HD / 4K)</span>
+                                </li>
+                                <li class="flex items-center gap-2.5">
+                                    <svg class="w-4 h-4 text-brgreen shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                    <span>7 dias grátis • cancele quando quiser</span>
+                                </li>
+                            </ul>
+                        </div>
+                        <button type="button" onclick="openQrTrialModal('Plano Total', 'R$ 59,90/mês', 'Todos os canais disponíveis')" class="w-full py-3.5 rounded-full font-bold text-black bg-bryellow hover:bg-bryellow-hover shadow-lg shadow-bryellow/20 transition-all cursor-pointer">
+                            Entrar
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Seção: Canais ao Vivo -->
+        <section id="canais" class="py-16 sm:py-24 bg-transparent relative">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="flex items-end justify-between mb-10">
+                    <div>
+                        <h2 class="text-2xl sm:text-3xl font-bold text-white flex items-center gap-3">
+                            <span class="w-1.5 h-8 bg-gradient-to-b from-brgreen to-bryellow rounded-full"></span>
+                            Canais ao Vivo
+                        </h2>
+                        <p class="text-gray-400 mt-2 text-sm sm:text-base">Esportes, notícias, filmes e variedades em alta definição.</p>
+                    </div>
+                    <button type="button" onclick="enterAppDirect()" class="text-sm font-semibold text-bryellow hover:text-white transition-colors hidden sm:flex items-center gap-1 cursor-pointer">
+                        Ver grade completa
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 sm:gap-6">
+                    <div onclick="enterAppDirect()" class="card-hover cursor-pointer bg-brdark-800/80 backdrop-blur-md border border-white/10 rounded-2xl p-6 flex flex-col items-center justify-center relative group overflow-hidden">
+                        <span class="absolute top-3 right-3 flex items-center gap-1 text-[10px] font-bold text-bryellow bg-brgreen/20 px-2 py-0.5 rounded-full">
+                            <span class="w-1.5 h-1.5 rounded-full bg-bryellow live-dot"></span> AO VIVO
+                        </span>
+                        <div class="text-2xl font-black tracking-tighter text-white group-hover:text-bryellow transition-colors mt-2">ESPN</div>
+                        <p class="text-xs text-gray-400 mt-2 text-center truncate w-full">Futebol Internacional</p>
+                    </div>
+                    <div onclick="enterAppDirect()" class="card-hover cursor-pointer bg-brdark-800/80 backdrop-blur-md border border-white/10 rounded-2xl p-6 flex flex-col items-center justify-center relative group overflow-hidden">
+                        <span class="absolute top-3 right-3 flex items-center gap-1 text-[10px] font-bold text-bryellow bg-brgreen/20 px-2 py-0.5 rounded-full">
+                            <span class="w-1.5 h-1.5 rounded-full bg-bryellow live-dot"></span> AO VIVO
+                        </span>
+                        <div class="text-2xl font-black tracking-tighter text-white group-hover:text-bryellow transition-colors mt-2">HBO</div>
+                        <p class="text-xs text-gray-400 mt-2 text-center truncate w-full">Estreia da Semana</p>
+                    </div>
+                    <div onclick="enterAppDirect()" class="card-hover cursor-pointer bg-brdark-800/80 backdrop-blur-md border border-white/10 rounded-2xl p-6 flex flex-col items-center justify-center relative group overflow-hidden">
+                        <span class="absolute top-3 right-3 flex items-center gap-1 text-[10px] font-bold text-bryellow bg-brgreen/20 px-2 py-0.5 rounded-full">
+                            <span class="w-1.5 h-1.5 rounded-full bg-bryellow live-dot"></span> AO VIVO
+                        </span>
+                        <div class="text-2xl font-black tracking-tighter text-white group-hover:text-bryellow transition-colors mt-2">CNN</div>
+                        <p class="text-xs text-gray-400 mt-2 text-center truncate w-full">Brasil 360°</p>
+                    </div>
+                    <div onclick="enterAppDirect()" class="card-hover cursor-pointer bg-brdark-800/80 backdrop-blur-md border border-white/10 rounded-2xl p-6 flex flex-col items-center justify-center relative group overflow-hidden">
+                        <span class="absolute top-3 right-3 flex items-center gap-1 text-[10px] font-bold text-bryellow bg-brgreen/20 px-2 py-0.5 rounded-full">
+                            <span class="w-1.5 h-1.5 rounded-full bg-bryellow live-dot"></span> AO VIVO
+                        </span>
+                        <div class="text-2xl font-black tracking-tighter text-white group-hover:text-bryellow transition-colors mt-2">TNT</div>
+                        <p class="text-xs text-gray-400 mt-2 text-center truncate w-full">Champions League</p>
+                    </div>
+                    <div onclick="enterAppDirect()" class="card-hover cursor-pointer bg-brdark-800/80 backdrop-blur-md border border-white/10 rounded-2xl p-6 flex flex-col items-center justify-center relative group overflow-hidden">
+                        <span class="absolute top-3 right-3 flex items-center gap-1 text-[10px] font-bold text-bryellow bg-brgreen/20 px-2 py-0.5 rounded-full">
+                            <span class="w-1.5 h-1.5 rounded-full bg-bryellow live-dot"></span> AO VIVO
+                        </span>
+                        <div class="text-2xl font-black tracking-tighter text-white group-hover:text-bryellow transition-colors mt-2">WB TV</div>
+                        <p class="text-xs text-gray-400 mt-2 text-center truncate w-full">Maratona Séries</p>
+                    </div>
+                    <div onclick="enterAppDirect()" class="card-hover cursor-pointer bg-brdark-800/80 backdrop-blur-md border border-white/10 rounded-2xl p-6 flex flex-col items-center justify-center relative group overflow-hidden">
+                        <span class="absolute top-3 right-3 flex items-center gap-1 text-[10px] font-bold text-bryellow bg-brgreen/20 px-2 py-0.5 rounded-full">
+                            <span class="w-1.5 h-1.5 rounded-full bg-bryellow live-dot"></span> AO VIVO
+                        </span>
+                        <div class="text-2xl font-black tracking-tighter text-white group-hover:text-bryellow transition-colors mt-2">SPACE</div>
+                        <p class="text-xs text-gray-400 mt-2 text-center truncate w-full">Noite de Ação</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Seção: Destaques em Filmes e Séries -->
+        <section id="destaques" class="py-16 bg-black/35 backdrop-blur-sm border-y border-white/5">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="mb-10">
+                    <h2 class="text-2xl sm:text-3xl font-bold text-white flex items-center gap-3">
+                        <span class="w-1.5 h-8 bg-gradient-to-b from-brgreen to-bryellow rounded-full"></span>
+                        Destaques em Filmes e Séries
+                    </h2>
+                    <p class="text-gray-400 mt-2 text-sm sm:text-base">Os maiores sucessos do cinema e da TV sob demanda.</p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                    <div onclick="enterAppDirect()" class="card-hover cursor-pointer group relative rounded-2xl overflow-hidden bg-brdark-800 aspect-[2/3] border border-white/10">
+                        <img src="https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=600&q=80"
+                             alt="Filme de Ação"
+                             onerror="this.src='https://placehold.co/600x900/0F1F18/FFFFFF?text=O+Ultimo+Horizonte'"
+                             class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110">
+                        <div class="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent opacity-90"></div>
+                        <div class="absolute bottom-0 left-0 right-0 p-5">
+                            <span class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-brgreen text-white rounded">Ficção • 4K</span>
+                            <h3 class="text-xl font-bold text-white mt-2">O Último Horizonte</h3>
+                            <p class="text-xs text-gray-300 mt-1 line-clamp-2">Uma jornada épica além das fronteiras conhecidas do universo.</p>
+                        </div>
+                    </div>
+                    <div onclick="enterAppDirect()" class="card-hover cursor-pointer group relative rounded-2xl overflow-hidden bg-brdark-800 aspect-[2/3] border border-white/10">
+                        <img src="https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=600&q=80"
+                             alt="Série de Suspense"
+                             onerror="this.src='https://placehold.co/600x900/0F1F18/FFFFFF?text=Sombras+da+Cidade'"
+                             class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110">
+                        <div class="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent opacity-90"></div>
+                        <div class="absolute bottom-0 left-0 right-0 p-5">
+                            <span class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-white/20 backdrop-blur text-white rounded">Série Original</span>
+                            <h3 class="text-xl font-bold text-white mt-2">Sombras da Cidade</h3>
+                            <p class="text-xs text-gray-300 mt-1 line-clamp-2">Quando a noite cai, segredos antigos voltam para cobrar seu preço.</p>
+                        </div>
+                    </div>
+                    <div onclick="enterAppDirect()" class="card-hover cursor-pointer group relative rounded-2xl overflow-hidden bg-brdark-800 aspect-[2/3] border border-white/10">
+                        <img src="https://images.unsplash.com/photo-1508739773434-c26b3d09e071?auto=format&fit=crop&w=600&q=80"
+                             alt="Documentário Natureza"
+                             onerror="this.src='https://placehold.co/600x900/0F1F18/FFFFFF?text=Planeta+Extremo'"
+                             class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110">
+                        <div class="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent opacity-90"></div>
+                        <div class="absolute bottom-0 left-0 right-0 p-5">
+                            <span class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-brblue text-white rounded">Documentário</span>
+                            <h3 class="text-xl font-bold text-white mt-2">Planeta Extremo</h3>
+                            <p class="text-xs text-gray-300 mt-1 line-clamp-2">Imagens inéditas dos lugares mais fascinantes e selvagens da Terra.</p>
+                        </div>
+                    </div>
+                    <div onclick="enterAppDirect()" class="card-hover cursor-pointer group relative rounded-2xl overflow-hidden bg-brdark-800 aspect-[2/3] border border-white/10">
+                        <img src="https://images.unsplash.com/photo-1579952363873-27f3bade9f55?auto=format&fit=crop&w=600&q=80"
+                             alt="Esportes Especiais"
+                             onerror="this.src='https://placehold.co/600x900/0F1F18/FFFFFF?text=Lendas+do+Gramado'"
+                             class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110">
+                        <div class="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent opacity-90"></div>
+                        <div class="absolute bottom-0 left-0 right-0 p-5">
+                            <span class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-bryellow text-black rounded">Especial Esportes</span>
+                            <h3 class="text-xl font-bold text-white mt-2">Lendas do Gramado</h3>
+                            <p class="text-xs text-gray-300 mt-1 line-clamp-2">As maiores viradas e histórias inesquecíveis do futebol mundial.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Seção: Benefícios -->
+        <section id="beneficios" class="py-20 bg-transparent">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div class="text-center max-w-2xl mx-auto mb-16">
+                    <h2 class="text-3xl sm:text-4xl font-extrabold text-white">Tudo o que você ama, do seu jeito</h2>
+                    <p class="text-gray-400 mt-4">Escolha a liberdade de assistir à TV ao vivo sem complicação e sem contratos longos.</p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                    <div class="bg-brdark-800/80 backdrop-blur-md border border-white/10 rounded-2xl p-8 hover:border-brgreen/50 transition-colors">
+                        <div class="w-12 h-12 rounded-xl bg-brgreen/15 text-bryellow flex items-center justify-center mb-6">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
+                        </div>
+                        <h3 class="text-xl font-bold text-white mb-3">Assista onde quiser</h3>
+                        <p class="text-gray-400 text-sm leading-relaxed">Compatível com Smart TVs, smartphones, tablets, notebooks e dispositivos de streaming em até 3 telas simultâneas.</p>
+                    </div>
+                    <div class="bg-brdark-800/80 backdrop-blur-md border border-white/10 rounded-2xl p-8 hover:border-bryellow/50 transition-colors">
+                        <div class="w-12 h-12 rounded-xl bg-brgreen/15 text-bryellow flex items-center justify-center mb-6">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                        </div>
+                        <h3 class="text-xl font-bold text-white mb-3">Sem fidelidade</h3>
+                        <p class="text-gray-400 text-sm leading-relaxed">Você tem o controle total da sua assinatura. Altere seu plano ou cancele quando quiser, direto pelo aplicativo, sem burocracia.</p>
+                    </div>
+                    <div class="bg-brdark-800/80 backdrop-blur-md border border-white/10 rounded-2xl p-8 hover:border-brgreen/50 transition-colors">
+                        <div class="w-12 h-12 rounded-xl bg-brgreen/15 text-bryellow flex items-center justify-center mb-6">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                        </div>
+                        <h3 class="text-xl font-bold text-white mb-3">Conteúdo para toda a família</h3>
+                        <p class="text-gray-400 text-sm leading-relaxed">Perfis personalizados com controle parental para a garotada, além de esportes ao vivo, notícias e os maiores estúdios.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Rodapé -->
+        <footer class="mt-auto bg-brdark-800/85 backdrop-blur-md border-t border-white/5 py-10">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div class="flex items-center gap-2">
+                    <span class="w-6 h-6 rounded bg-gradient-to-br from-brgreen via-bryellow to-brblue flex items-center justify-center">
+                        <svg class="w-3 h-3 text-black ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                    </span>
+                    <span class="text-xl font-black tracking-tighter text-white">Brasil <span class="text-bryellow">Play</span></span>
+                </div>
+                <p class="text-xs text-gray-500 text-center sm:text-left">
+                    © 2026 Brasil Play. Todos os direitos reservados.
+                </p>
+                <div class="flex gap-4 text-xs text-gray-400">
+                    <button type="button" onclick="enterAppDirect()" class="hover:text-white transition-colors cursor-pointer">App.jsx</button>
+                    <a href="#" class="hover:text-white transition-colors">Termos</a>
+                    <a href="#" class="hover:text-white transition-colors">Privacidade</a>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL QR CODE + 7 DIAS GRÁTIS              -->
+    <!-- ========================================== -->
+    <div id="qr-trial-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4">
+        <div onclick="closeQrTrialModal()" class="absolute inset-0 bg-black/85 backdrop-blur-md"></div>
+
+        <div class="relative z-10 w-full max-w-md bg-brdark-800 border border-brgreen/40 rounded-3xl p-7 shadow-2xl shadow-brgreen/20 text-center">
+            <button type="button" onclick="closeQrTrialModal()" class="absolute top-4 right-4 text-gray-400 hover:text-white p-2 rounded-full hover:bg-white/10 transition-colors cursor-pointer" aria-label="Fechar">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+
+            <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brgreen/20 border border-brgreen/40 text-xs font-bold text-bryellow uppercase tracking-wider mb-3">
+                QR Code de Ativação
+            </span>
+            <h2 id="qr-plan-title" class="text-2xl font-black text-white">Plano Selecionado</h2>
+            <p id="qr-plan-subtitle" class="text-sm text-gray-300 mt-1 mb-5">R$ 29,90/mês • 40 canais ao vivo</p>
+
+            <!-- QR Code -->
+            <div class="bg-white rounded-2xl p-4 inline-flex items-center justify-center shadow-xl mx-auto mb-5">
+                <img src="https://radiojobs.com.br/qr2.png" alt="QR Code Brasil Play" class="w-48 h-48 object-contain rounded-lg">
+            </div>
+
+            <!-- Escolha de 7 dias grátis -->
+            <div class="bg-brdark-900/80 border border-bryellow/30 rounded-2xl p-4 mb-5 text-left">
+                <label class="flex items-start gap-3 cursor-pointer">
+                    <input id="free-trial-checkbox" type="checkbox" checked class="mt-1 w-5 h-5 accent-brgreen rounded cursor-pointer">
+                    <div>
+                        <span class="block text-sm font-bold text-bryellow">Usar 7 dias de acesso gratuitamente</span>
+                        <span class="block text-xs text-gray-300 mt-0.5 leading-relaxed">
+                            Ative seu teste gratuito agora e aproveite os canais. Você pode <strong>cancelar quando quiser</strong>, sem custo.
+                        </span>
+                    </div>
+                </label>
+            </div>
+
+            <div class="space-y-3">
+                <button type="button" onclick="confirmQrAndEnterApp()" class="w-full py-3.5 bg-brgreen hover:bg-brgreen-hover text-white font-bold rounded-full shadow-lg shadow-brgreen/30 transition-all cursor-pointer flex items-center justify-center gap-2">
+                    <span id="qr-confirm-btn-text">Começar 7 dias grátis e Entrar</span>
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+                </button>
+                <button type="button" onclick="closeQrTrialModal()" class="w-full py-2.5 text-xs font-semibold text-gray-400 hover:text-white transition-colors cursor-pointer">
+                    Voltar aos planos
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL ENTRAR (LOGIN) -> ABRE O APP.JSX     -->
+    <!-- ========================================== -->
+    <div id="login-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4">
+        <div onclick="closeLoginModal()" class="absolute inset-0 bg-black/80 backdrop-blur-sm"></div>
+
+        <div class="relative z-10 w-full max-w-md bg-brdark-800 border border-white/10 rounded-3xl p-8 shadow-2xl">
+            <button type="button" onclick="closeLoginModal()" class="absolute top-5 right-5 text-gray-400 hover:text-white p-2 rounded-full hover:bg-white/5 transition-colors cursor-pointer">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+
+            <div class="text-center mb-8">
+                <div class="inline-flex items-center gap-2 mb-3">
+                    <span class="w-8 h-8 rounded-lg bg-gradient-to-br from-brgreen via-bryellow to-brblue flex items-center justify-center">
+                        <svg class="w-4 h-4 text-black ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                    </span>
+                    <span class="text-3xl font-black tracking-tighter text-white">Brasil <span class="text-bryellow">Play</span></span>
+                </div>
+                <h2 class="text-2xl font-bold text-white">Acesse sua conta</h2>
+                <p class="text-sm text-gray-400 mt-1">Entre para abrir o aplicativo principal (<code class="text-gray-200">App.jsx</code>)</p>
+            </div>
+
+            <form id="login-form" onsubmit="handleEnterApp(event)" class="space-y-5">
+                <div>
+                    <label for="email" class="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-2">E-mail ou CPF</label>
+                    <input id="email" type="email" value="cliente@brasilplay.com.br" required
+                           class="w-full px-4 py-3.5 bg-brdark-900 border border-white/10 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-brgreen focus:border-transparent transition-all">
+                </div>
+                <div>
+                    <label for="password" class="block text-xs font-semibold text-gray-300 uppercase tracking-wider mb-2">Senha</label>
+                    <input id="password" type="password" value="••••••••" required
+                           class="w-full px-4 py-3.5 bg-brdark-900 border border-white/10 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-brgreen focus:border-transparent transition-all">
+                </div>
+                <button type="submit" class="w-full py-4 bg-brgreen hover:bg-brgreen-hover text-white font-bold rounded-xl shadow-lg shadow-brgreen/30 transition-all cursor-pointer flex items-center justify-center gap-2">
+                    Entrar no App.jsx
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- RAIZ DO REACT (App.jsx via src/main.jsx)   -->
+    <!-- ========================================== -->
+    <div id="root" class="hidden min-h-screen"></div>
+
+    <script>
+        const APP_STORAGE_KEY = 'brasilplay_entered_app';
+        const PLAN_STORAGE_KEY = 'brasilplay_selected_plan';
+        const landingView = document.getElementById('landing-view');
+        const loginModal = document.getElementById('login-modal');
+        const qrTrialModal = document.getElementById('qr-trial-modal');
+        const qrPlanTitle = document.getElementById('qr-plan-title');
+        const qrPlanSubtitle = document.getElementById('qr-plan-subtitle');
+        const freeTrialCheckbox = document.getElementById('free-trial-checkbox');
+        const qrConfirmBtnText = document.getElementById('qr-confirm-btn-text');
+        const rootEl = document.getElementById('root');
+        const navbar = document.getElementById('navbar');
+
+        let currentSelectedPlan = { name: 'Plano Família', price: 'R$ 29,90/mês', details: '40 canais ao vivo' };
+
+        window.addEventListener('scroll', () => {
+            if (!navbar) return;
+            if (window.scrollY > 40) {
+                navbar.classList.add('bg-brdark-900/95', 'border-b', 'border-white/5');
+                navbar.classList.remove('bg-gradient-to-b');
+            } else {
+                navbar.classList.remove('bg-brdark-900/95', 'border-b', 'border-white/5');
+                navbar.classList.add('bg-gradient-to-b');
+            }
+        });
+
+        function updateTrialButtonLabel() {
+            if (!freeTrialCheckbox || !qrConfirmBtnText) return;
+            qrConfirmBtnText.textContent = freeTrialCheckbox.checked
+                ? 'Começar 7 dias grátis e Entrar'
+                : 'Já paguei via QR Code e Entrar';
+        }
+
+        if (freeTrialCheckbox) {
+            freeTrialCheckbox.addEventListener('change', updateTrialButtonLabel);
+        }
+
+        function openQrTrialModal(name, price, details) {
+            currentSelectedPlan = { name, price, details };
+            if (qrPlanTitle) qrPlanTitle.textContent = name;
+            if (qrPlanSubtitle) qrPlanSubtitle.textContent = `${price} • ${details}`;
+            if (freeTrialCheckbox) freeTrialCheckbox.checked = true;
+            updateTrialButtonLabel();
+            qrTrialModal.classList.remove('hidden');
+            qrTrialModal.classList.add('flex');
+        }
+
+        function closeQrTrialModal() {
+            qrTrialModal.classList.add('hidden');
+            qrTrialModal.classList.remove('flex');
+        }
+
+        function confirmQrAndEnterApp() {
+            const trialEnabled = freeTrialCheckbox ? freeTrialCheckbox.checked : true;
+            localStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify({
+                ...currentSelectedPlan,
+                freeTrial7Days: trialEnabled,
+                canCancelAnytime: true,
+                activatedAt: new Date().toISOString()
+            }));
+            closeQrTrialModal();
+            activateReactApp();
+        }
+
+        function openLoginModal() {
+            loginModal.classList.remove('hidden');
+            loginModal.classList.add('flex');
+        }
+
+        function closeLoginModal() {
+            loginModal.classList.add('hidden');
+            loginModal.classList.remove('flex');
+        }
+
+        function activateReactApp() {
+            sessionStorage.setItem(APP_STORAGE_KEY, '1');
+            if (window.location.hash !== '#app') {
+                history.replaceState(null, '', '#app');
+            }
+            closeLoginModal();
+            closeQrTrialModal();
+            landingView.classList.add('hidden');
+            rootEl.classList.remove('hidden');
+            window.dispatchEvent(new Event('brasilplay:enter-app'));
+            window.scrollTo({ top: 0, behavior: 'instant' });
+        }
+
+        function enterAppDirect() {
+            activateReactApp();
+        }
+
+        function handleEnterApp(event) {
+            event.preventDefault();
+            activateReactApp();
+        }
+
+        window.returnToBrasilPlayLanding = function returnToBrasilPlayLanding() {
+            sessionStorage.removeItem(APP_STORAGE_KEY);
+            if (window.location.hash === '#app') {
+                history.replaceState(null, '', '#inicio');
+            }
+            rootEl.classList.add('hidden');
+            landingView.classList.remove('hidden');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+
+        if (sessionStorage.getItem(APP_STORAGE_KEY) === '1' || window.location.hash === '#app') {
+            landingView.classList.add('hidden');
+            rootEl.classList.remove('hidden');
+        }
+    </script>
+
+</body>
+</html>
