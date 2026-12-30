@@ -21,8 +21,8 @@ import {
   getTwitchEmbedUrl
 } from '../utils/videoUtils';
 
-const MIN_VIEWERS = 10;
-const MAX_VIEWERS = 10541;
+const MIN_VIEWERS = 100;
+const MAX_VIEWERS = 10587;
 
 // Proxies de fallback caso o servidor do canal bloqueie CORS.
 // Recomendação para produção: substitua pelo seu próprio endpoint (ex: '/api/proxy?url=')

@@ -4825,7 +4825,7 @@ export const DEFAULT_CHANNELS = [
     "category": "Variedades",
     "country": "BR",
     "quality": "HD",
-    "logo": "",
+    "logo": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRenKyC61cLd0odufBbdNeKf-wF3Olv3HRuAa-BvQ0fzw&s=10",
     "url": "https://cdn-6.nxplay.com.br/CNN_BRASIL/index.m3u8?checkedby:iptvcat.net",
     "type": "hls",
     "description": "Transmissão ao vivo de CNN Brasil (720p)."
