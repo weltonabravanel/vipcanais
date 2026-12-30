@@ -6,13 +6,13 @@ import { getFirestore } from 'firebase/firestore';
 // IMPORTANTE: No Console do Firebase (Configurações do projeto > Seus apps > Web),
 // substitua o campo appId pelo ID real do app Web (formato: 1:1028003742369:web:xxxxxxxx).
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyAPAbw6hs9w3ZBC28McszRU4c9Gp0u5n7U",
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "brasilplay-iptv.firebaseapp.com",
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "brasilplay-iptv",
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "brasilplay-iptv.firebasestorage.app",
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "1028003742369",
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:1028003742369:web:SEU_APP_ID_WEB",
-  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || "G-HG4Y795NLC"
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyCV8Hbw0OJImT6_15_JcchfKl2SHciUbhs",
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "radiojobssemplaystore.firebaseapp.com",
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "radiojobssemplaystore",
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "radiojobssemplaystore.firebasestorage.app",
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "588144052258",
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:588144052258:web:1c35e0ef1497c32d54627b",
+  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || "G-TYGY491NJH"
 };
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);

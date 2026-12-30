@@ -35,7 +35,17 @@ import {
   X,
   CornerDownLeft,
   LogOut,
-  Loader2
+  Loader2,
+  QrCode,
+  Sparkles,
+  Users,
+  Crown,
+  CheckCircle2,
+  ArrowRight,
+  ThumbsUp,
+  ThumbsDown,
+  Instagram,
+  Facebook
 } from 'lucide-react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
@@ -47,6 +57,97 @@ import { DEFAULT_CHANNELS, CATEGORIES } from './data/defaultChannels';
 
 const STORAGE_KEY_CUSTOM = 'brasilplay_custom_channels_v1';
 const STORAGE_KEY_FAVS = 'brasilplay_favorite_ids_v1';
+const STORAGE_KEY_PLAN = 'brasilplay_selected_plan_v1';
+const STORAGE_KEY_VOTES = 'brasilplay_channel_votes_v1';
+const QR_CODE_URL = 'https://radiojobs.com.br/qr2.png';
+
+const PLANS = [
+  {
+    id: 'basico',
+    name: 'Plano Básico',
+    price: '9,90',
+    period: '/mês',
+    badge: 'Essencial',
+    qrUrl: QR_CODE_URL,
+    paymentUrl: QR_CODE_URL,
+    icon: Tv,
+    features: [
+      '50 canais ao vivo',
+      'Acesso aos canais ao vivo',
+      'Qualidade HD',
+      '1 tela simultânea'
+    ]
+  },
+  {
+    id: 'familia',
+    name: 'Plano Família',
+    price: '29,90',
+    period: '/mês',
+    badge: 'Mais popular',
+    qrUrl: QR_CODE_URL,
+    paymentUrl: QR_CODE_URL,
+    icon: Users,
+    highlight: true,
+    features: [
+      '100 canais ao vivo',
+      'Tudo do Plano Básico',
+      'Listas M3U e canais favoritos',
+      'Até 3 telas simultâneas'
+    ]
+  },
+  {
+    id: 'total',
+    name: 'Plano Total',
+    price: '59,90',
+    period: '/mês',
+    badge: 'Completo',
+    qrUrl: QR_CODE_URL,
+    paymentUrl: QR_CODE_URL,
+    icon: Crown,
+    features: [
+      'Canais ilimitados',
+      'Tudo do Plano Família',
+      'Qualidade máxima Full HD / 4K',
+      'Telas ilimitadas e prioridade'
+    ]
+  }
+];
+
+// Ícone oficial do X (Twitter) em SVG compacto
+const XIcon = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true" className={className} fill="currentColor">
+    <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+  </svg>
+);
+
+// Gera curtidas e descurtidas aleatórias, mas fixas para cada ID de canal
+const getInitialVotes = (id) => {
+  const str = String(id || 'channel');
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = (hash * 31 + str.charCodeAt(i)) % 100000;
+  }
+  const likes = 120 + (hash % 4880); // Entre 120 e 4999
+  const dislikes = 5 + ((hash >> 3) % 195); // Entre 5 e 199
+  return { likes, dislikes };
+};
+
+const readStorageVotes = () => {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY_VOTES);
+    return saved ? JSON.parse(saved) : {};
+  } catch {
+    return {};
+  }
+};
+
+const writeStorageVotes = (value) => {
+  try {
+    localStorage.setItem(STORAGE_KEY_VOTES, JSON.stringify(value));
+  } catch (e) {
+    console.error(`Erro ao salvar ${STORAGE_KEY_VOTES}:`, e);
+  }
+};
 
 const normalizeText = (value = '') =>
   String(value)
@@ -131,6 +232,40 @@ const writeStorageArray = (key, value) => {
   }
 };
 
+const readSavedPlan = () => {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY_PLAN);
+    if (!saved) return null;
+    const parsed = JSON.parse(saved);
+    if (parsed && parsed.planId) return parsed;
+    return null;
+  } catch {
+    return null;
+  }
+};
+
+const writeSavedPlan = (value) => {
+  try {
+    if (value) {
+      localStorage.setItem(STORAGE_KEY_PLAN, JSON.stringify(value));
+    } else {
+      localStorage.removeItem(STORAGE_KEY_PLAN);
+    }
+  } catch (e) {
+    console.error('Erro ao salvar plano:', e);
+  }
+};
+
+const isPlanAcquired = (plan) => {
+  if (!plan || !plan.planId) return false;
+  return Boolean(
+    plan.acquired === true ||
+      plan.status === 'active' ||
+      plan.status === 'acquired' ||
+      plan.paid === true
+  );
+};
+
 const getCategoryIcon = (category) => {
   const name = normalizeText(category);
   if (name.includes('todos')) return Tv;
@@ -177,10 +312,45 @@ const ChannelCard = React.memo(function ChannelCard({
   ch,
   isActive,
   isFav,
+  voteState,
   onSelect,
   onToggleFavorite,
-  onDeleteCustom
+  onDeleteCustom,
+  onVote
 }) {
+  const [igCopied, setIgCopied] = useState(false);
+
+  const baseVotes = useMemo(() => getInitialVotes(ch.id), [ch.id]);
+  const userVote = voteState || null; // 'like' | 'dislike' | null
+  const likesCount = baseVotes.likes + (userVote === 'like' ? 1 : 0);
+  const dislikesCount = baseVotes.dislikes + (userVote === 'dislike' ? 1 : 0);
+
+  const pageUrl = typeof window !== 'undefined' ? window.location.href : 'https://brasiltube.com.br';
+  const shareMessage = `Assista ${ch.name} ao vivo no BrasilPlay IPTV!`;
+
+  const handleShareInstagram = (e) => {
+    e.stopPropagation();
+    const text = `${shareMessage} ${pageUrl}`;
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
+    setIgCopied(true);
+    setTimeout(() => setIgCopied(false), 1800);
+    window.open('https://www.instagram.com/', '_blank', 'noopener,noreferrer');
+  };
+
+  const handleShareX = (e) => {
+    e.stopPropagation();
+    const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareMessage)}&url=${encodeURIComponent(pageUrl)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleShareFacebook = (e) => {
+    e.stopPropagation();
+    const url = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(pageUrl)}&quote=${encodeURIComponent(shareMessage)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
   return (
     <div
       role="button"
@@ -243,7 +413,7 @@ const ChannelCard = React.memo(function ChannelCard({
         </div>
       </div>
 
-      <div className="p-3 flex-1 flex flex-col justify-between">
+      <div className="p-3 flex-1 flex flex-col justify-between gap-2.5">
         <div>
           <h3
             className={`text-sm font-bold truncate ${
@@ -254,10 +424,361 @@ const ChannelCard = React.memo(function ChannelCard({
           </h3>
           <p className="text-[11px] text-slate-400 truncate mt-0.5">{ch.category}</p>
         </div>
+
+        {/* Barra de Curtidas, Descurtidas e Compartilhamento */}
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="pt-2 border-t border-white/10 flex items-center justify-between gap-1.5"
+        >
+          {/* Curtir / Descurtir */}
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={(e) => onVote(ch.id, 'like', e)}
+              title="Curtir canal"
+              className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-md text-[10px] font-bold transition ${
+                userVote === 'like'
+                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40'
+                  : 'bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white border border-transparent'
+              }`}
+            >
+              <ThumbsUp className={`w-3 h-3 ${userVote === 'like' ? 'fill-emerald-400' : ''}`} />
+              <span>{likesCount.toLocaleString('pt-BR')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={(e) => onVote(ch.id, 'dislike', e)}
+              title="Descurtir canal"
+              className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-md text-[10px] font-bold transition ${
+                userVote === 'dislike'
+                  ? 'bg-rose-500/20 text-rose-400 border border-rose-500/40'
+                  : 'bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white border border-transparent'
+              }`}
+            >
+              <ThumbsDown className={`w-3 h-3 ${userVote === 'dislike' ? 'fill-rose-400' : ''}`} />
+              <span>{dislikesCount.toLocaleString('pt-BR')}</span>
+            </button>
+          </div>
+
+          {/* Botões de compartilhamento: Instagram, X, Facebook */}
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={handleShareInstagram}
+              title={igCopied ? 'Link copiado para o Instagram!' : 'Compartilhar no Instagram'}
+              className="p-1.5 rounded-md bg-white/5 hover:bg-gradient-to-tr hover:from-yellow-500 hover:via-pink-500 hover:to-purple-600 text-slate-300 hover:text-white transition"
+            >
+              {igCopied ? (
+                <Check className="w-3 h-3 text-emerald-400" />
+              ) : (
+                <Instagram className="w-3 h-3" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleShareX}
+              title="Compartilhar no X"
+              className="p-1.5 rounded-md bg-white/5 hover:bg-black text-slate-300 hover:text-white border border-transparent hover:border-white/20 transition"
+            >
+              <XIcon className="w-3 h-3" />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleShareFacebook}
+              title="Compartilhar no Facebook"
+              className="p-1.5 rounded-md bg-white/5 hover:bg-[#1877F2] text-slate-300 hover:text-white transition"
+            >
+              <Facebook className="w-3 h-3" />
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );
 });
+
+function PlanSelectionScreen({
+  userEmail,
+  selectedPlanId,
+  savedPlan,
+  onSelectPlan,
+  onConfirmAcquiredPlan,
+  onContinueFreeTrial,
+  onSignOut
+}) {
+  const [qrErrors, setQrErrors] = useState({});
+  const [bannerQrError, setBannerQrError] = useState(false);
+
+  useEffect(() => {
+    setBannerQrError(false);
+  }, [selectedPlanId]);
+
+  const activePlan = PLANS.find((p) => p.id === selectedPlanId) || PLANS[1];
+  const alreadyAcquired = isPlanAcquired(savedPlan);
+
+  return (
+    <div className="min-h-screen bg-[#070A10] text-slate-100 flex flex-col justify-between px-4 py-8 sm:py-12 font-sans selection:bg-brand-green selection:text-black">
+      <div className="max-w-5xl w-full mx-auto space-y-8">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-5">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-green to-brand-yellow flex items-center justify-center shadow-lg shadow-brand-green/20">
+              <Tv className="w-5 h-5 text-black stroke-[2.5]" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xl font-black tracking-tight text-white">
+                  Brasil<span className="text-brand-green">Play</span>
+                </span>
+                <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-brand-green/15 text-brand-green border border-brand-green/30">
+                  {alreadyAcquired ? 'Plano Adquirido' : '7 Dias Grátis'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Logado como <span className="text-slate-200 font-semibold">{userEmail}</span>
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border border-white/10 bg-white/5 text-slate-300 hover:bg-red-500/20 hover:border-red-500/40 hover:text-red-400 transition"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Sair</span>
+          </button>
+        </div>
+
+        <div className="text-center max-w-2xl mx-auto space-y-3">
+          <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+            {alreadyAcquired ? 'Seus planos disponíveis' : 'Escolha seu plano para começar'}
+          </h1>
+          <p className="text-sm text-slate-400 leading-relaxed">
+            {alreadyAcquired ? (
+              <>
+                Se quiser, pode desconsiderar esta mensagem seja tiver para{' '}
+                <button
+                  type="button"
+                  onClick={() => onConfirmAcquiredPlan(activePlan)}
+                  className="inline-flex items-center gap-1 font-extrabold text-brand-green underline underline-offset-4 hover:text-emerald-300 transition cursor-pointer"
+                >
+                  <span>clique aqui e entrar</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+                .
+              </>
+            ) : (
+              'Selecione o Plano Básico (50 canais), Plano Família (100 canais) ou Plano Total (Canais ilimitados) para exibir o QR Code de pagamento e continuar.'
+            )}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {PLANS.map((plan) => {
+            const Icon = plan.icon;
+            const isSelected = selectedPlanId === plan.id;
+            const isCurrentAcquiredPlan = alreadyAcquired && savedPlan?.planId === plan.id;
+            const hasCardQrError = Boolean(qrErrors[plan.id]);
+
+            return (
+              <div
+                key={plan.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => onSelectPlan(plan.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectPlan(plan.id);
+                  }
+                }}
+                className={`relative rounded-2xl p-6 border cursor-pointer transition-all flex flex-col justify-between ${
+                  isSelected
+                    ? 'bg-[#0E1626] border-brand-green ring-2 ring-brand-green/50 shadow-xl shadow-brand-green/10'
+                    : 'bg-[#0D131F] border-white/10 hover:border-white/25'
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-4">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-white/10 text-brand-yellow">
+                      <Sparkles className="w-3 h-3" />
+                      {isCurrentAcquiredPlan ? 'Adquirido' : plan.badge}
+                    </span>
+                    <div
+                      className={`w-9 h-9 rounded-lg flex items-center justify-center ${
+                        isSelected
+                          ? 'bg-brand-green text-black'
+                          : 'bg-white/5 text-brand-green border border-white/10'
+                      }`}
+                    >
+                      <Icon className="w-5 h-5" />
+                    </div>
+                  </div>
+
+                  <h2 className="text-lg font-extrabold text-white">{plan.name}</h2>
+
+                  <div className="mt-3 flex items-baseline gap-1">
+                    <span className="text-sm font-bold text-slate-400">R$</span>
+                    <span className="text-3xl font-black text-white">{plan.price}</span>
+                    <span className="text-xs text-slate-400">{plan.period}</span>
+                  </div>
+
+                  <ul className="mt-5 space-y-2.5 border-t border-white/10 pt-4 text-xs text-slate-300">
+                    {plan.features.map((feat) => (
+                      <li key={feat} className="flex items-center gap-2">
+                        <Check className="w-4 h-4 text-brand-green shrink-0" />
+                        <span>{feat}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  {isSelected && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="mt-5 pt-4 border-t border-brand-green/30 flex flex-col items-center text-center gap-2.5"
+                    >
+                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-brand-green">
+                        QR Code para pagar • {plan.name}
+                      </span>
+                      <a
+                        href={plan.paymentUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-32 h-32 rounded-xl bg-white p-2 flex items-center justify-center border border-white/20 shadow-lg hover:scale-105 transition"
+                        title={`Abrir QR Code de pagamento do ${plan.name}`}
+                      >
+                        {!hasCardQrError ? (
+                          <img
+                            src={plan.qrUrl}
+                            alt={`QR Code para pagar ${plan.name}`}
+                            className="w-full h-full object-contain"
+                            onError={() =>
+                              setQrErrors((prev) => ({ ...prev, [plan.id]: true }))
+                            }
+                          />
+                        ) : (
+                          <div className="flex flex-col items-center justify-center text-slate-700 gap-1">
+                            <QrCode className="w-8 h-8" />
+                            <span className="text-[10px] font-bold leading-tight">
+                              Abrir QR Code
+                            </span>
+                          </div>
+                        )}
+                      </a>
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-6 pt-3">
+                  <div
+                    className={`w-full py-2.5 rounded-xl text-center text-xs font-extrabold uppercase tracking-wider border transition ${
+                      isSelected
+                        ? 'bg-brand-green/15 border-brand-green text-brand-green'
+                        : 'bg-white/5 border-white/10 text-slate-300'
+                    }`}
+                  >
+                    {isCurrentAcquiredPlan
+                      ? 'Plano já adquirido'
+                      : isSelected
+                        ? 'Plano selecionado • QR Code ativo'
+                        : 'Selecionar plano'}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="rounded-2xl bg-[#0D131F] border border-white/10 p-6 flex flex-col md:flex-row items-center justify-between gap-6">
+          <div className="flex flex-col sm:flex-row items-center gap-5 text-center sm:text-left">
+            <a
+              href={activePlan.paymentUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-36 h-36 rounded-xl bg-white p-2.5 flex items-center justify-center shrink-0 border border-white/15 shadow-lg hover:scale-105 transition"
+              title={`Abrir link de pagamento do ${activePlan.name}`}
+            >
+              {!bannerQrError ? (
+                <img
+                  src={activePlan.qrUrl}
+                  alt={`QR Code do ${activePlan.name}`}
+                  className="w-full h-full object-contain"
+                  onError={() => setBannerQrError(true)}
+                />
+              ) : (
+                <div className="flex flex-col items-center justify-center text-slate-700 gap-1">
+                  <QrCode className="w-10 h-10" />
+                  <span className="text-[10px] font-bold text-center leading-tight">
+                    QR Code indisponível no momento
+                  </span>
+                </div>
+              )}
+            </a>
+
+            <div className="space-y-2 max-w-md">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-brand-green">
+                QR Code • {activePlan.name} (R$ {activePlan.price})
+              </p>
+              <h3 className="text-base sm:text-lg font-extrabold text-white">
+                Escaneie o QR Code na plataforma
+              </h3>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                {alreadyAcquired ? (
+                  <>
+                    Se quiser, pode desconsiderar esta mensagem seja tiver para{' '}
+                    <button
+                      type="button"
+                      onClick={() => onConfirmAcquiredPlan(activePlan)}
+                      className="inline-flex items-center gap-1 font-extrabold text-brand-green underline underline-offset-4 hover:text-emerald-300 transition cursor-pointer"
+                    >
+                      <span>clique aqui e entrar</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                    .
+                  </>
+                ) : (
+                  'Aponte a câmera do seu celular para o QR Code ao lado ou clique no botão ao lado para prosseguir direto para os canais.'
+                )}
+              </p>
+            </div>
+          </div>
+
+          <div className="w-full md:w-auto flex flex-col items-stretch md:items-end gap-2 shrink-0">
+            {alreadyAcquired ? (
+              <button
+                type="button"
+                onClick={() => onConfirmAcquiredPlan(activePlan)}
+                className="w-full md:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-gradient-to-r from-brand-green to-emerald-400 text-black font-black text-sm hover:brightness-110 transition shadow-lg shadow-brand-green/25 cursor-pointer"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Clique aqui e entrar</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onContinueFreeTrial(activePlan)}
+                className="w-full md:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-gradient-to-r from-brand-green to-emerald-400 text-black font-black text-sm hover:brightness-110 transition shadow-lg shadow-brand-green/25 cursor-pointer"
+              >
+                <span>Continuar meu 7 dias Grátis sem pagar</span>
+              </button>
+            )}
+
+            <span className="text-[11px] text-slate-400 text-center md:text-right">
+              Plano escolhido: <strong className="text-white">{activePlan.name}</strong> — R$ {activePlan.price}/mês
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <footer className="max-w-5xl w-full mx-auto pt-8 text-center text-[11px] text-slate-500">
+        BrasilPlay IPTV • {alreadyAcquired ? 'Assinatura ativa' : 'Teste gratuito de 7 dias sem cobrança imediata'}
+      </footer>
+    </div>
+  );
+}
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -265,25 +786,35 @@ export default function App() {
   const [channelsLoading, setChannelsLoading] = useState(false);
   const [customChannels, setCustomChannels] = useState(() => readStorageArray(STORAGE_KEY_CUSTOM));
   const [favorites, setFavorites] = useState(() => readStorageArray(STORAGE_KEY_FAVS));
+  const [votes, setVotes] = useState(() => readStorageVotes());
+
+  const [savedPlan, setSavedPlan] = useState(() => readSavedPlan());
+  const [selectedPlanId, setSelectedPlanId] = useState(() => readSavedPlan()?.planId || 'familia');
+  const [showPlanScreenOnLogin, setShowPlanScreenOnLogin] = useState(false);
 
   const desktopSearchRef = useRef(null);
   const mobileSearchRef = useRef(null);
   const sidebarResultsRef = useRef(null);
   const shareTimeoutRef = useRef(null);
 
-  // Escuta login/logout em tempo real e carrega dados do banco
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       if (currentUser) {
         setUser(currentUser);
         setAuthLoading(false);
         setChannelsLoading(true);
+        setShowPlanScreenOnLogin(true);
         try {
           const snap = await getDoc(doc(db, 'users', currentUser.uid));
           if (snap.exists()) {
             const data = snap.data();
             if (Array.isArray(data.customChannels)) setCustomChannels(data.customChannels);
             if (Array.isArray(data.favorites)) setFavorites(data.favorites);
+            if (data.selectedPlan?.planId) {
+              setSavedPlan(data.selectedPlan);
+              setSelectedPlanId(data.selectedPlan.planId);
+              writeSavedPlan(data.selectedPlan);
+            }
           }
         } catch (err) {
           console.error('Erro ao carregar dados do usuário:', err);
@@ -292,6 +823,7 @@ export default function App() {
         }
       } else {
         setUser(null);
+        setShowPlanScreenOnLogin(false);
         setChannelsLoading(false);
         setAuthLoading(false);
       }
@@ -299,7 +831,6 @@ export default function App() {
     return () => unsubscribe();
   }, []);
 
-  // Sincroniza favoritos e canais personalizados na nuvem
   useEffect(() => {
     if (!user || channelsLoading) return;
     setDoc(
@@ -308,6 +839,82 @@ export default function App() {
       { merge: true }
     ).catch((err) => console.error('Erro ao sincronizar no banco:', err));
   }, [customChannels, favorites, user, channelsLoading]);
+
+  useEffect(() => {
+    writeStorageVotes(votes);
+  }, [votes]);
+
+  const handleVote = useCallback((id, type, e) => {
+    e?.stopPropagation();
+    setVotes((prev) => {
+      const current = prev[id];
+      if (current === type) {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      }
+      return { ...prev, [id]: type };
+    });
+  }, []);
+
+  const handleContinueFreeTrial = useCallback(
+    (plan) => {
+      const planRecord = {
+        planId: plan.id,
+        planName: plan.name,
+        price: plan.price,
+        trialDays: 7,
+        acquired: true,
+        status: 'active',
+        startedAt: new Date().toISOString()
+      };
+      setSavedPlan(planRecord);
+      setSelectedPlanId(plan.id);
+      setShowPlanScreenOnLogin(false);
+      writeSavedPlan(planRecord);
+
+      if (user) {
+        setDoc(
+          doc(db, 'users', user.uid),
+          { selectedPlan: planRecord },
+          { merge: true }
+        ).catch((err) => console.error('Erro ao salvar plano:', err));
+      }
+    },
+    [user]
+  );
+
+  const handleConfirmAcquiredPlan = useCallback(
+    (plan) => {
+      const planRecord = {
+        ...(savedPlan || {}),
+        planId: plan.id,
+        planName: plan.name,
+        price: plan.price,
+        acquired: true,
+        status: 'active',
+        updatedAt: new Date().toISOString()
+      };
+      setSavedPlan(planRecord);
+      setSelectedPlanId(plan.id);
+      setShowPlanScreenOnLogin(false);
+      writeSavedPlan(planRecord);
+
+      if (user) {
+        setDoc(
+          doc(db, 'users', user.uid),
+          { selectedPlan: planRecord },
+          { merge: true }
+        ).catch((err) => console.error('Erro ao atualizar plano:', err));
+      }
+    },
+    [savedPlan, user]
+  );
+
+  const handleSignOut = useCallback(() => {
+    setShowPlanScreenOnLogin(false);
+    signOut(auth);
+  }, []);
 
   const allChannels = useMemo(() => {
     const seen = new Set();
@@ -645,6 +1252,20 @@ export default function App() {
     return <AuthScreen />;
   }
 
+  if (showPlanScreenOnLogin || !savedPlan) {
+    return (
+      <PlanSelectionScreen
+        userEmail={user.email}
+        selectedPlanId={selectedPlanId}
+        savedPlan={savedPlan}
+        onSelectPlan={setSelectedPlanId}
+        onConfirmAcquiredPlan={handleConfirmAcquiredPlan}
+        onContinueFreeTrial={handleContinueFreeTrial}
+        onSignOut={handleSignOut}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#070A10] text-slate-100 flex flex-col font-sans selection:bg-brand-green selection:text-black">
       <header className="sticky top-0 z-40 h-16 bg-[#0B0F17]/95 backdrop-blur-md border-b border-white/10">
@@ -770,7 +1391,7 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => signOut(auth)}
+              onClick={handleSignOut}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold border border-white/10 bg-white/5 text-slate-300 hover:bg-red-500/20 hover:border-red-500/40 hover:text-red-400 transition"
               title={`Sair (${user.email})`}
             >
@@ -1183,9 +1804,11 @@ export default function App() {
                     ch={ch}
                     isActive={activeChannel?.id === ch.id}
                     isFav={favoritesSet.has(ch.id)}
+                    voteState={votes[ch.id]}
                     onSelect={handleSelectChannel}
                     onToggleFavorite={toggleFavorite}
                     onDeleteCustom={handleDeleteCustom}
+                    onVote={handleVote}
                   />
                 ))}
               </div>
