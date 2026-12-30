@@ -1,5 +1,15 @@
 export const DEFAULT_CHANNELS = [
-  
+   {
+    "id": "Lagoinha",
+    "name": "Rede Super",
+    "category": "Variedades",
+    "country": "BR",
+    "quality": "HD",
+    "logo": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRjKpbH_Ln5wIl3RuvjNrsfp9BtywxgqKMxroUpXzlgcA&s=10",
+    "url": "https://tv01.zas.media:1936/redesuper/redesuper/chunklist_w1284498235.m3u8",
+    "type": "hls",
+    "description": "Transmissão ao vivo de 24H NEWS."
+  },
   {
     "id": "ch-24h-news",
     "name": "24H NEWS",

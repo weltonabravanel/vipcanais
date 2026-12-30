@@ -16,11 +16,8 @@ import {
   Globe,
   Play,
   Layers,
-  ChevronLeft,
-  ChevronRight,
   Maximize2,
   Minimize2,
-  Share2,
   Check,
   Flame,
   Film,
@@ -46,7 +43,10 @@ import {
   ThumbsDown,
   Instagram,
   Facebook,
-  Linkedin
+  Linkedin,
+  Eye,
+  Share2,
+  Copy
 } from 'lucide-react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
@@ -61,6 +61,8 @@ const STORAGE_KEY_FAVS = 'brasilplay_favorite_ids_v1';
 const STORAGE_KEY_PLAN = 'brasilplay_selected_plan_v1';
 const STORAGE_KEY_VOTES = 'brasilplay_channel_votes_v1';
 const QR_CODE_URL = 'https://radiojobs.com.br/qr2.png';
+const SHARE_SITE_URL = 'https://www.brasiltube.com.br';
+const SHARE_SITE_DISPLAY = 'www.brasiltube.com.br';
 
 const PLANS = [
   {
@@ -135,9 +137,19 @@ const getInitialVotes = (id) => {
   for (let i = 0; i < str.length; i++) {
     hash = (hash * 31 + str.charCodeAt(i)) % 100000;
   }
-  const likes = 120 + (hash % 4880); // Entre 120 e 4999
-  const dislikes = 5 + ((hash >> 3) % 195); // Entre 5 e 199
+  const likes = 120 + (hash % 4880);
+  const dislikes = 5 + ((hash >> 3) % 195);
   return { likes, dislikes };
+};
+
+// Gera audiência base por canal (usada nos cards da grade e no rodapé do player)
+const getInitialViewers = (id) => {
+  const str = String(id || 'channel');
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) {
+    hash = (hash * 17 + str.charCodeAt(i)) % 100000;
+  }
+  return 180 + (hash % 3820);
 };
 
 const readStorageVotes = () => {
@@ -288,6 +300,9 @@ const getCategoryIcon = (category) => {
   return Flame;
 };
 
+const buildShareMessage = (channelName, viewersCount) =>
+  `📺 Estou assistindo ${channelName} AO VIVO no BrasilPlay IPTV! 🔥 Junte-se a mais de ${viewersCount.toLocaleString('pt-BR')} pessoas assistindo agora com qualidade HD/4K. ✨ Acesse grátis em: ${SHARE_SITE_DISPLAY}`;
+
 const ChannelLogo = React.memo(function ChannelLogo({
   src,
   alt,
@@ -329,18 +344,29 @@ const ChannelCard = React.memo(function ChannelCard({
   const [igCopied, setIgCopied] = useState(false);
 
   const baseVotes = useMemo(() => getInitialVotes(ch.id), [ch.id]);
-  const userVote = voteState || null; // 'like' | 'dislike' | null
+  const [viewers, setViewers] = useState(() => getInitialViewers(ch.id));
+
+  useEffect(() => {
+    setViewers(getInitialViewers(ch.id));
+    const interval = setInterval(() => {
+      setViewers((prev) => {
+        const delta = Math.floor(Math.random() * 15) - 6;
+        return Math.max(45, prev + delta);
+      });
+    }, 8000);
+    return () => clearInterval(interval);
+  }, [ch.id]);
+
+  const userVote = voteState || null;
   const likesCount = baseVotes.likes + (userVote === 'like' ? 1 : 0);
   const dislikesCount = baseVotes.dislikes + (userVote === 'dislike' ? 1 : 0);
 
-  const pageUrl = typeof window !== 'undefined' ? window.location.href : 'https://brasiltube.com.br';
-  const shareMessage = `Assista ${ch.name} ao vivo no BrasilPlay IPTV!`;
+  const shareMessage = buildShareMessage(ch.name, viewers);
 
   const handleShareInstagram = (e) => {
     e.stopPropagation();
-    const text = `${shareMessage} ${pageUrl}`;
     if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(text).catch(() => {});
+      navigator.clipboard.writeText(shareMessage).catch(() => {});
     }
     setIgCopied(true);
     setTimeout(() => setIgCopied(false), 1800);
@@ -349,26 +375,25 @@ const ChannelCard = React.memo(function ChannelCard({
 
   const handleShareX = (e) => {
     e.stopPropagation();
-    const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareMessage)}&url=${encodeURIComponent(pageUrl)}`;
+    const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareMessage)}&url=${encodeURIComponent(SHARE_SITE_URL)}`;
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   const handleShareFacebook = (e) => {
     e.stopPropagation();
-    const url = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(pageUrl)}&quote=${encodeURIComponent(shareMessage)}`;
+    const url = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(SHARE_SITE_URL)}&quote=${encodeURIComponent(shareMessage)}`;
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   const handleShareLinkedIn = (e) => {
     e.stopPropagation();
-    const url = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(pageUrl)}`;
+    const url = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(SHARE_SITE_URL)}`;
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
   const handleShareWhatsApp = (e) => {
     e.stopPropagation();
-    const text = `${shareMessage} ${pageUrl}`;
-    const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
+    const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(shareMessage)}`;
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
@@ -400,6 +425,11 @@ const ChannelCard = React.memo(function ChannelCard({
         <span className="absolute top-2 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-600/95 text-white text-[9px] font-extrabold uppercase tracking-wider shadow">
           <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
           AO VIVO
+        </span>
+
+        <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/80 text-emerald-400 text-[9px] font-bold border border-white/10">
+          <Eye className="w-2.5 h-2.5" />
+          {viewers.toLocaleString('pt-BR')}
         </span>
 
         <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/80 text-brand-yellow text-[9px] font-bold uppercase border border-white/10">
@@ -443,15 +473,18 @@ const ChannelCard = React.memo(function ChannelCard({
           >
             {ch.name}
           </h3>
-          <p className="text-[11px] text-slate-400 truncate mt-0.5">{ch.category}</p>
+          <div className="flex items-center justify-between gap-2 mt-0.5">
+            <p className="text-[11px] text-slate-400 truncate">{ch.category}</p>
+            <span className="text-[10px] font-semibold text-emerald-400/90 shrink-0">
+              {viewers.toLocaleString('pt-BR')} assistindo
+            </span>
+          </div>
         </div>
 
-        {/* Barra de Curtidas, Descurtidas e Compartilhamento */}
         <div
           onClick={(e) => e.stopPropagation()}
           className="pt-2 border-t border-white/10 flex flex-col gap-2"
         >
-          {/* Curtir / Descurtir */}
           <div className="flex items-center justify-between gap-1.5">
             <div className="flex items-center gap-1.5">
               <button
@@ -488,7 +521,6 @@ const ChannelCard = React.memo(function ChannelCard({
             </span>
           </div>
 
-          {/* Botões de compartilhamento: Instagram, X, Facebook, LinkedIn, WhatsApp */}
           <div className="flex items-center justify-between gap-1">
             <button
               type="button"
@@ -540,6 +572,272 @@ const ChannelCard = React.memo(function ChannelCard({
             </button>
           </div>
         </div>
+      </div>
+    </div>
+  );
+});
+
+// Rodapé do Player com Curtir/Descurtir aleatórios por canal + Compartilhar + Modo Teatro
+const PlayerFooterBar = React.memo(function PlayerFooterBar({
+  channel,
+  voteState,
+  onVote,
+  isTheaterMode,
+  onToggleTheater
+}) {
+  const [shareOpen, setShareOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [viewers, setViewers] = useState(() => (channel ? getInitialViewers(channel.id) : 0));
+  const shareMenuRef = useRef(null);
+
+  // Atualiza audiência e fecha menu de compartilhar quando muda o canal no ar
+  useEffect(() => {
+    if (!channel) return;
+    setViewers(getInitialViewers(channel.id));
+    setShareOpen(false);
+    setCopied(false);
+
+    const interval = setInterval(() => {
+      setViewers((prev) => {
+        const delta = Math.floor(Math.random() * 15) - 6;
+        return Math.max(45, prev + delta);
+      });
+    }, 8000);
+
+    return () => clearInterval(interval);
+  }, [channel?.id]);
+
+  // Fecha menu de compartilhamento ao clicar fora
+  useEffect(() => {
+    if (!shareOpen) return;
+    const handleClickOutside = (e) => {
+      if (shareMenuRef.current && !shareMenuRef.current.contains(e.target)) {
+        setShareOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [shareOpen]);
+
+  const baseVotes = useMemo(
+    () => (channel ? getInitialVotes(channel.id) : { likes: 0, dislikes: 0 }),
+    [channel?.id]
+  );
+
+  if (!channel) return null;
+
+  const userVote = voteState || null;
+  const likesCount = baseVotes.likes + (userVote === 'like' ? 1 : 0);
+  const dislikesCount = baseVotes.dislikes + (userVote === 'dislike' ? 1 : 0);
+  const shareMessage = buildShareMessage(channel.name, viewers);
+
+  const handleCopyLink = () => {
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(shareMessage).catch(() => {});
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleShareToggle = () => {
+    setShareOpen((prev) => !prev);
+  };
+
+  const handleShareWhatsApp = () => {
+    const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(shareMessage)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+    setShareOpen(false);
+  };
+
+  const handleShareFacebook = () => {
+    const url = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(SHARE_SITE_URL)}&quote=${encodeURIComponent(shareMessage)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+    setShareOpen(false);
+  };
+
+  const handleShareX = () => {
+    const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareMessage)}&url=${encodeURIComponent(SHARE_SITE_URL)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+    setShareOpen(false);
+  };
+
+  const handleShareLinkedIn = () => {
+    const url = `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(SHARE_SITE_URL)}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+    setShareOpen(false);
+  };
+
+  const handleShareInstagram = () => {
+    handleCopyLink();
+    window.open('https://www.instagram.com/', '_blank', 'noopener,noreferrer');
+    setShareOpen(false);
+  };
+
+  return (
+    <div className="mt-2.5 rounded-xl bg-[#0D131F] border border-white/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      {/* Informações do canal no ar */}
+      <div className="flex items-center gap-3 min-w-0">
+        <div className="w-10 h-10 rounded-lg bg-black/70 border border-white/10 flex items-center justify-center p-1.5 shrink-0">
+          <ChannelLogo
+            src={channel.logo}
+            alt={channel.name}
+            className="max-w-full max-h-full object-contain"
+            iconClassName="w-5 h-5 text-brand-green"
+          />
+        </div>
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <h3 className="text-sm font-extrabold text-white truncate">{channel.name}</h3>
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-600/90 text-white text-[9px] font-extrabold uppercase tracking-wider shrink-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+              AO VIVO
+            </span>
+          </div>
+          <div className="flex items-center gap-2 text-[11px] text-slate-400 mt-0.5">
+            <span className="truncate">{channel.category}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Ações do rodapé: Curtir / Descurtir / Compartilhar / Teatro */}
+      <div className="flex items-center gap-2 flex-wrap">
+        {/* Grupo Curtir / Descurtir com valores aleatórios por canal */}
+        <div className="inline-flex items-center rounded-lg bg-white/5 border border-white/10 overflow-hidden">
+          <button
+            type="button"
+            onClick={(e) => onVote(channel.id, 'like', e)}
+            title="Curtir este canal"
+            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold transition cursor-pointer ${
+              userVote === 'like'
+                ? 'bg-emerald-500/20 text-emerald-400'
+                : 'text-slate-200 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <ThumbsUp className={`w-4 h-4 ${userVote === 'like' ? 'fill-emerald-400' : ''}`} />
+            <span>{likesCount.toLocaleString('pt-BR')}</span>
+          </button>
+
+          <div className="w-px h-5 bg-white/10" />
+
+          <button
+            type="button"
+            onClick={(e) => onVote(channel.id, 'dislike', e)}
+            title="Descurtir este canal"
+            className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold transition cursor-pointer ${
+              userVote === 'dislike'
+                ? 'bg-rose-500/20 text-rose-400'
+                : 'text-slate-200 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <ThumbsDown className={`w-4 h-4 ${userVote === 'dislike' ? 'fill-rose-400' : ''}`} />
+            <span>{dislikesCount.toLocaleString('pt-BR')}</span>
+          </button>
+        </div>
+
+        {/* Botão Compartilhar com menu de redes sociais */}
+        <div className="relative" ref={shareMenuRef}>
+          <button
+            type="button"
+            onClick={handleShareToggle}
+            title="Compartilhar canal"
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold border transition cursor-pointer ${
+              shareOpen
+                ? 'bg-brand-green/20 border-brand-green/50 text-brand-green'
+                : 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-200 hover:text-white'
+            }`}
+          >
+            <Share2 className="w-4 h-4" />
+            <span>Compartilhar</span>
+          </button>
+
+          {shareOpen && (
+            <div className="absolute right-0 bottom-full mb-2 w-56 rounded-xl bg-[#0B0F17] border border-white/15 shadow-2xl shadow-black/80 p-2 z-50">
+              <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                Compartilhar {channel.name}
+              </p>
+              <div className="mt-1 space-y-1">
+                <button
+                  type="button"
+                  onClick={handleShareWhatsApp}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-[#25D366]/20 hover:text-[#25D366] transition cursor-pointer"
+                >
+                  <WhatsAppIcon className="w-4 h-4" />
+                  <span>WhatsApp</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleShareFacebook}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-[#1877F2]/20 hover:text-[#1877F2] transition cursor-pointer"
+                >
+                  <Facebook className="w-4 h-4" />
+                  <span>Facebook</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleShareX}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-white/10 hover:text-white transition cursor-pointer"
+                >
+                  <XIcon className="w-4 h-4" />
+                  <span>X (Twitter)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleShareInstagram}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-pink-500/20 hover:text-pink-400 transition cursor-pointer"
+                >
+                  <Instagram className="w-4 h-4" />
+                  <span>Instagram</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleShareLinkedIn}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-[#0A66C2]/20 hover:text-[#0A66C2] transition cursor-pointer"
+                >
+                  <Linkedin className="w-4 h-4" />
+                  <span>LinkedIn</span>
+                </button>
+                <div className="my-1 border-t border-white/10" />
+                <button
+                  type="button"
+                  onClick={handleCopyLink}
+                  className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-brand-green/15 hover:text-brand-green transition cursor-pointer"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="w-4 h-4 text-emerald-400" />
+                      <span className="text-emerald-400">Copiado!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4" />
+                      <span>Copiar link</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Botão Modo Teatro */}
+        <button
+          type="button"
+          onClick={onToggleTheater}
+          className="hidden xl:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200 transition cursor-pointer"
+          title={isTheaterMode ? 'Sair do modo teatro' : 'Modo teatro'}
+        >
+          {isTheaterMode ? (
+            <>
+              <Minimize2 className="w-4 h-4" />
+              <span>Compactar</span>
+            </>
+          ) : (
+            <>
+              <Maximize2 className="w-4 h-4" />
+              <span>Teatro</span>
+            </>
+          )}
+        </button>
       </div>
     </div>
   );
@@ -840,7 +1138,6 @@ export default function App() {
   const desktopSearchRef = useRef(null);
   const mobileSearchRef = useRef(null);
   const sidebarResultsRef = useRef(null);
-  const shareTimeoutRef = useRef(null);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -1016,7 +1313,6 @@ export default function App() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isTheaterMode, setIsTheaterMode] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
 
   const activeChannel = useMemo(() => {
     if (!allChannels.length) return null;
@@ -1030,12 +1326,6 @@ export default function App() {
   useEffect(() => {
     writeStorageArray(STORAGE_KEY_FAVS, favorites);
   }, [favorites]);
-
-  useEffect(() => {
-    return () => {
-      if (shareTimeoutRef.current) clearTimeout(shareTimeoutRef.current);
-    };
-  }, []);
 
   const handleSearchChange = useCallback((value) => {
     setSearchQuery(value);
@@ -1252,17 +1542,6 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handlePrevNext, isModalOpen]);
-
-  const handleShare = useCallback(() => {
-    if (!activeChannel) return;
-    const shareText = `Assista ${activeChannel.name} ao vivo no BrasilPlay IPTV: ${window.location.href}`;
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(shareText).catch(() => {});
-    }
-    setCopiedLink(true);
-    if (shareTimeoutRef.current) clearTimeout(shareTimeoutRef.current);
-    shareTimeoutRef.current = setTimeout(() => setCopiedLink(false), 2000);
-  }, [activeChannel]);
 
   const handleSearchKeyDown = (e) => {
     if (e.key === 'Enter' && filteredChannels.length > 0) {
@@ -1576,121 +1855,19 @@ export default function App() {
           </div>
 
           <section className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-            <div className={`${isTheaterMode ? 'xl:col-span-12' : 'xl:col-span-8'} space-y-3 transition-all`}>
+            <div className={`${isTheaterMode ? 'xl:col-span-12' : 'xl:col-span-8'} relative transition-all`}>
               <div className="rounded-xl overflow-hidden bg-black border border-white/10 shadow-2xl shadow-black/60">
                 <UniversalPlayer key={activeChannel?.id || 'empty'} channel={activeChannel} />
               </div>
 
-              {activeChannel && (
-                <div className="rounded-xl bg-[#0D131F] border border-white/10 p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    <div className="w-14 h-14 rounded-lg bg-[#070A10] border border-white/10 flex items-center justify-center overflow-hidden shrink-0 p-1.5">
-                      <ChannelLogo
-                        src={activeChannel.logo}
-                        alt={activeChannel.name}
-                        className="w-full h-full object-contain"
-                        iconClassName="w-6 h-6 text-brand-green"
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-extrabold uppercase tracking-wider">
-                          <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-                          Ao Vivo
-                        </span>
-                        <span className="px-2 py-0.5 rounded bg-brand-green/15 text-brand-green text-[11px] font-bold">
-                          {activeChannel.category}
-                        </span>
-                        <span className="px-2 py-0.5 rounded bg-white/10 text-brand-yellow text-[10px] font-bold uppercase">
-                          {activeChannel.quality || 'HD'}
-                        </span>
-                      </div>
-                      <h1 className="text-lg sm:text-xl font-extrabold text-white truncate mt-1">
-                        {activeChannel.name}
-                      </h1>
-                      <p className="text-xs text-slate-400 line-clamp-1">
-                        {activeChannel.description || 'Transmissão ao vivo disponível no BrasilPlay IPTV.'}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 flex-wrap shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handlePrevNext(-1)}
-                      className="p-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 transition"
-                      title="Canal anterior (←)"
-                    >
-                      <ChevronLeft className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handlePrevNext(1)}
-                      className="p-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 transition"
-                      title="Próximo canal (→)"
-                    >
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={(e) => toggleFavorite(activeChannel.id, e)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold transition ${
-                        favoritesSet.has(activeChannel.id)
-                          ? 'bg-rose-500/20 border-rose-500/40 text-rose-400'
-                          : 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-200'
-                      }`}
-                    >
-                      <Heart
-                        className={`w-4 h-4 ${
-                          favoritesSet.has(activeChannel.id) ? 'fill-rose-500 text-rose-500' : ''
-                        }`}
-                      />
-                      <span className="hidden sm:inline">
-                        {favoritesSet.has(activeChannel.id) ? 'Favorito' : 'Favoritar'}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleShare}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200 transition"
-                      title="Compartilhar canal"
-                    >
-                      {copiedLink ? (
-                        <>
-                          <Check className="w-4 h-4 text-brand-green" />
-                          <span className="hidden sm:inline text-brand-green">Copiado</span>
-                        </>
-                      ) : (
-                        <>
-                          <Share2 className="w-4 h-4" />
-                          <span className="hidden sm:inline">Compartilhar</span>
-                        </>
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setIsTheaterMode((v) => !v)}
-                      className="hidden xl:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200 transition"
-                      title={isTheaterMode ? 'Sair do modo teatro' : 'Modo teatro'}
-                    >
-                      {isTheaterMode ? (
-                        <>
-                          <Minimize2 className="w-4 h-4" />
-                          <span>Compactar</span>
-                        </>
-                      ) : (
-                        <>
-                          <Maximize2 className="w-4 h-4" />
-                          <span>Teatro</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
-              )}
+              {/* Rodapé do Player: Curtir / Descurtir aleatórios por canal + Compartilhar + Teatro */}
+              <PlayerFooterBar
+                channel={activeChannel}
+                voteState={activeChannel ? votes[activeChannel.id] : null}
+                onVote={handleVote}
+                isTheaterMode={isTheaterMode}
+                onToggleTheater={() => setIsTheaterMode((v) => !v)}
+              />
             </div>
 
             {!isTheaterMode && (
