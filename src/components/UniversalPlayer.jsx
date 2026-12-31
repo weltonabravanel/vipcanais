@@ -12,7 +12,7 @@ import {
   ExternalLink,
   RefreshCw,
   Users,
-  Shield
+  ShieldAlert
 } from 'lucide-react';
 import {
   detectSourceType,
@@ -24,46 +24,33 @@ import {
 const MIN_VIEWERS = 100;
 const MAX_VIEWERS = 10642;
 
-// Proxies de fallback para abrir canais http:// em sites https:// e contornar CORS.
-// Recomendação para produção: adicione também o seu próprio endpoint (ex: '/api/proxy?url=') no início da lista.
-const CORS_PROXIES = [
-  (url) => `https://corsproxy.io/?url=${encodeURIComponent(url)}`,
-  (url) => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
-  (url) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}`
-];
-
 // Detecta se o link usa protocolo http://
 function isHttpUrl(url) {
   return /^http:\/\//i.test((url || '').trim());
 }
 
-// Verifica se a página atual está em HTTPS e o stream/canal está em HTTP (Mixed Content)
-function isMixedContent(url) {
-  if (typeof window === 'undefined' || !url) return false;
-  return window.location.protocol === 'https:' && isHttpUrl(url);
+// Verifica se a página atual está em HTTPS
+function isPageHttps() {
+  if (typeof window === 'undefined') return false;
+  return window.location.protocol === 'https:';
 }
 
-// Verifica se uma URL já está passando por um dos proxies conhecidos
-function isAlreadyProxied(url) {
-  if (!url) return false;
-  return (
-    url.includes('corsproxy.io') ||
-    url.includes('allorigins.win') ||
-    url.includes('codetabs.com') ||
-    url.includes('/api/proxy')
-  );
-}
-
-// Resolve URLs relativas dentro de playlists .m3u8 usando a URL base original do canal
-function resolveRelativeUrl(baseUrl, targetUrl) {
-  if (!targetUrl) return targetUrl;
-  const trimmed = targetUrl.trim();
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  try {
-    return new URL(trimmed, baseUrl).toString();
-  } catch {
-    return trimmed;
+// Força a página atual a cair para o protocolo http:// (removendo o HTTPS da sessão)
+function forceHttpProtocol(channelId) {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname;
+  // Evita quebrar ambiente local se não for necessário
+  if (window.location.protocol === 'https:' && host !== 'localhost' && host !== '127.0.0.1') {
+    const targetUrl = new URL(window.location.href);
+    targetUrl.protocol = 'http:';
+    if (channelId) {
+      targetUrl.searchParams.set('channel', channelId);
+    }
+    // Usa replace para não poluir o histórico com o redirecionamento
+    window.location.replace(targetUrl.toString());
+    return true;
   }
+  return false;
 }
 
 // Normaliza a URL do YouTube para garantir que abra em HTTPS com origin e autoplay corretos
@@ -117,8 +104,7 @@ export default function UniversalPlayer({ channel }) {
   const [isPlaying, setIsPlaying] = useState(true);
   const [isMuted, setIsMuted] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
-  // -1 = conexão direta | 0, 1, 2... = índice do proxy CORS/HTTP
-  const [proxyIndex, setProxyIndex] = useState(-1);
+  const [redirectingToHttp, setRedirectingToHttp] = useState(false);
   const [viewerCount, setViewerCount] = useState(() => getChannelBaseViewers(channel));
 
   const rawUrl = (channel?.url || '').trim();
@@ -134,19 +120,23 @@ export default function UniversalPlayer({ channel }) {
     rawUrl.toLowerCase().includes('.m3u8');
 
   const isEmbed = ['youtube', 'vimeo', 'twitch', 'iframe'].includes(sourceType) && !isHls;
+  const isHttpStream = !isEmbed && isHttpUrl(rawUrl);
 
-  // Ao trocar de canal: se for http:// em um site https://, já inicia pelo proxy 0 (evita bloqueio do navegador)
+  // Sempre que selecionar um canal com protocolo http:// (m3u8/hls/vídeo direto),
+  // força a página inteira a cair para http:// (sem SSL/HTTPS) para o player abrir direto.
   useEffect(() => {
-    if (!rawUrl) {
-      setProxyIndex(-1);
+    if (!rawUrl || !isHttpStream) {
+      setRedirectingToHttp(false);
       return;
     }
-    if (!isEmbed && isMixedContent(rawUrl)) {
-      setProxyIndex(0);
-    } else {
-      setProxyIndex(-1);
+
+    if (isPageHttps()) {
+      const willRedirect = forceHttpProtocol(channel?.id);
+      if (willRedirect) {
+        setRedirectingToHttp(true);
+      }
     }
-  }, [rawUrl, channel?.id, isEmbed]);
+  }, [rawUrl, isHttpStream, channel?.id]);
 
   // Define a audiência específica do canal e faz oscilar entre 100 e 10642
   useEffect(() => {
@@ -168,7 +158,7 @@ export default function UniversalPlayer({ channel }) {
   }, [rawUrl, channel?.id, channel?.name]);
 
   useEffect(() => {
-    if (!channel || !rawUrl) return;
+    if (!channel || !rawUrl || redirectingToHttp) return;
     setError(null);
     setLoading(true);
 
@@ -185,20 +175,8 @@ export default function UniversalPlayer({ channel }) {
       hlsRef.current = null;
     }
 
-    const activeProxy =
-      proxyIndex >= 0 && proxyIndex < CORS_PROXIES.length
-        ? CORS_PROXIES[proxyIndex]
-        : null;
-    const streamUrl = activeProxy ? activeProxy(rawUrl) : rawUrl;
-
-    const tryNextProxyOrFail = (message) => {
-      if (proxyIndex + 1 < CORS_PROXIES.length) {
-        setProxyIndex((prev) => prev + 1);
-      } else {
-        setError(message);
-        setLoading(false);
-      }
-    };
+    // Força o uso direto da URL original (mantendo http:// intacto, sem converter para https://)
+    const streamUrl = rawUrl;
 
     if (isHls && Hls.isSupported()) {
       const hls = new Hls({
@@ -206,21 +184,11 @@ export default function UniversalPlayer({ channel }) {
         lowLatencyMode: true,
         backBufferLength: 90,
         manifestLoadingTimeOut: 15000,
-        manifestLoadingMaxRetry: 2,
+        manifestLoadingMaxRetry: 3,
         levelLoadingTimeOut: 15000,
         fragLoadingTimeOut: 20000,
-        // Força requisições sem credenciais e roteia tanto o manifesto quanto
-        // todos os segmentos (.ts/.m3u8) http:// pelo proxy quando o site está em https://
-        xhrSetup: (xhr, url) => {
+        xhrSetup: (xhr) => {
           xhr.withCredentials = false;
-          if (!activeProxy || isAlreadyProxied(url)) return;
-
-          const resolvedUrl = resolveRelativeUrl(rawUrl, url);
-          // Quando o canal é http:// em site https:// ou já estamos usando proxy,
-          // reescreve a requisição para passar pelo túnel HTTPS do proxy
-          if (isMixedContent(resolvedUrl) || isHttpUrl(resolvedUrl) || isMixedContent(rawUrl)) {
-            xhr.open('GET', activeProxy(resolvedUrl), true);
-          }
         }
       });
       hlsRef.current = hls;
@@ -242,16 +210,20 @@ export default function UniversalPlayer({ channel }) {
           switch (data.type) {
             case Hls.ErrorTypes.NETWORK_ERROR:
               hls.destroy();
-              tryNextProxyOrFail(
-                'Não foi possível conectar ao servidor do canal pela internet. Ele pode estar bloqueando acesso externo ou offline no momento.'
+              setError(
+                isHttpStream && isPageHttps()
+                  ? 'Seu navegador/servidor manteve o site em HTTPS e bloqueou o sinal HTTP://. Desative "Always Use HTTPS" no domínio ou abra o link direto.'
+                  : 'Não foi possível conectar ao servidor HTTP/HTTPS do canal. Ele pode estar offline ou bloqueando CORS.'
               );
+              setLoading(false);
               break;
             case Hls.ErrorTypes.MEDIA_ERROR:
               hls.recoverMediaError();
               break;
             default:
               hls.destroy();
-              tryNextProxyOrFail('Erro ao reproduzir este fluxo de vídeo. Verifique o link informado.');
+              setError('Erro ao reproduzir este fluxo de vídeo. Verifique o link informado.');
+              setLoading(false);
               break;
           }
         }
@@ -268,10 +240,11 @@ export default function UniversalPlayer({ channel }) {
       };
       video.addEventListener('loadedmetadata', onLoaded, { once: true });
       video.onerror = () => {
-        tryNextProxyOrFail('Não foi possível abrir o canal no momento.');
+        setError('Não foi possível abrir o canal no momento.');
+        setLoading(false);
       };
     } else {
-      // MP4, WebM, OGG direto (também passa pelo proxy se for http:// em site https://)
+      // MP4, WebM, OGG direto em http:// ou https://
       video.src = streamUrl;
       video.onloadeddata = () => {
         setLoading(false);
@@ -282,7 +255,8 @@ export default function UniversalPlayer({ channel }) {
         });
       };
       video.onerror = () => {
-        tryNextProxyOrFail('Formato não suportado ou link indisponível no momento.');
+        setError('Formato não suportado ou link indisponível no momento.');
+        setLoading(false);
       };
     }
 
@@ -292,7 +266,7 @@ export default function UniversalPlayer({ channel }) {
         hlsRef.current = null;
       }
     };
-  }, [channel, rawUrl, isHls, isEmbed, retryKey, proxyIndex]);
+  }, [channel, rawUrl, isHls, isEmbed, isHttpStream, retryKey, redirectingToHttp]);
 
   const togglePlay = () => {
     const v = videoRef.current;
@@ -324,7 +298,10 @@ export default function UniversalPlayer({ channel }) {
   };
 
   const handleRetry = () => {
-    setProxyIndex(!isEmbed && isMixedContent(rawUrl) ? 0 : -1);
+    if (isHttpStream && isPageHttps()) {
+      forceHttpProtocol(channel?.id);
+      return;
+    }
     setRetryKey((k) => k + 1);
   };
 
@@ -336,9 +313,6 @@ export default function UniversalPlayer({ channel }) {
       embedUrl = getVimeoEmbedUrl(rawUrl);
     } else if (sourceType === 'twitch') {
       embedUrl = getTwitchEmbedUrl(rawUrl);
-    } else if (isMixedContent(rawUrl)) {
-      // Para iframes http:// em site https://, usa o proxy HTTPS ou tenta promover para https://
-      embedUrl = `https://corsproxy.io/?url=${encodeURIComponent(rawUrl)}`;
     }
 
     return (
@@ -348,7 +322,7 @@ export default function UniversalPlayer({ channel }) {
         title={channel.name}
         className="w-full h-full border-0"
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
-        referrerPolicy="strict-origin-when-cross-origin"
+        referrerPolicy="no-referrer-when-downgrade"
         allowFullScreen
       />
     );
@@ -384,10 +358,10 @@ export default function UniversalPlayer({ channel }) {
         <span className="hidden sm:inline-block px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 text-slate-200 text-xs font-medium uppercase">
           {isHls ? 'hls / m3u8' : sourceType}
         </span>
-        {proxyIndex >= 0 && (
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-600/70 backdrop-blur-md text-white text-xs font-medium">
-            <Shield className="w-3 h-3" />
-            {isMixedContent(rawUrl) ? 'Túnel HTTP → HTTPS' : 'Rota Alternativa'}
+        {isHttpStream && (
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-600/80 backdrop-blur-md text-white text-xs font-medium">
+            <ShieldAlert className="w-3 h-3" />
+            Modo HTTP:// Direto
           </span>
         )}
       </div>
@@ -408,12 +382,12 @@ export default function UniversalPlayer({ channel }) {
       )}
 
       {/* Loading Overlay */}
-      {loading && !error && (
+      {(loading || redirectingToHttp) && !error && (
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/70 backdrop-blur-sm">
           <Loader2 className="w-10 h-10 text-brand-green animate-spin mb-3" />
           <p className="text-sm font-medium text-slate-200">
-            {proxyIndex >= 0
-              ? `Abrindo canal via túnel seguro (${proxyIndex + 1})...`
+            {redirectingToHttp
+              ? 'Alterando para protocolo HTTP:// para abrir o canal...'
               : `Conectando ao sinal de ${channel.name}...`}
           </p>
         </div>
@@ -431,7 +405,7 @@ export default function UniversalPlayer({ channel }) {
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-green text-black font-bold text-sm hover:brightness-110 transition"
             >
               <RefreshCw className="w-4 h-4" />
-              Tentar Novamente
+              {isHttpStream && isPageHttps() ? 'Forçar HTTP://' : 'Tentar Novamente'}
             </button>
             <a
               href={rawUrl}
