@@ -24,12 +24,47 @@ import {
 const MIN_VIEWERS = 100;
 const MAX_VIEWERS = 10642;
 
-// Proxies de fallback caso o servidor do canal bloqueie CORS.
+// Proxies de fallback caso o servidor do canal bloqueie CORS ou seja HTTP em página HTTPS.
 // Recomendação para produção: substitua pelo seu próprio endpoint (ex: '/api/proxy?url=')
 const CORS_PROXIES = [
-  (url) => `https://corsproxy.io/?${encodeURIComponent(url)}`,
-  (url) => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`
+  (url) => `https://corsproxy.io/?url=${encodeURIComponent(url)}`,
+  (url) => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
+  (url) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}`
 ];
+
+// Verifica se a página atual está em HTTPS (rede pública/produção) e o stream é HTTP
+function isMixedContent(url) {
+  if (typeof window === 'undefined' || !url) return false;
+  return window.location.protocol === 'https:' && /^http:\/\//i.test(url.trim());
+}
+
+// Normaliza a URL do YouTube para garantir que abra em HTTPS com origin e autoplay corretos na internet
+function normalizeYouTubeEmbed(url, fallbackFn) {
+  let embedUrl = fallbackFn ? fallbackFn(url) : url;
+  if (!embedUrl) return url;
+
+  try {
+    // Se ainda for link comum do YouTube, converte para /embed/
+    const watchMatch = embedUrl.match(/(?:youtube\.com\/(?:watch\?v=|live\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+    if (watchMatch && !embedUrl.includes('/embed/')) {
+      embedUrl = `https://www.youtube.com/embed/${watchMatch[1]}`;
+    }
+
+    const parsed = new URL(embedUrl.startsWith('//') ? `https:${embedUrl}` : embedUrl);
+    parsed.protocol = 'https:';
+    parsed.searchParams.set('autoplay', '1');
+    parsed.searchParams.set('playsinline', '1');
+    parsed.searchParams.set('rel', '0');
+    parsed.searchParams.set('modestbranding', '1');
+    parsed.searchParams.set('enablejsapi', '1');
+    if (typeof window !== 'undefined' && window.location.origin && window.location.origin !== 'null') {
+      parsed.searchParams.set('origin', window.location.origin);
+    }
+    return parsed.toString();
+  } catch {
+    return embedUrl;
+  }
+}
 
 // Gera uma audiência base consistente para cada canal entre 100 e 10642
 function getChannelBaseViewers(channel) {
@@ -55,10 +90,12 @@ export default function UniversalPlayer({ channel }) {
   const [isPlaying, setIsPlaying] = useState(true);
   const [isMuted, setIsMuted] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
-  const [proxyIndex, setProxyIndex] = useState(-1); // -1 = conexão direta
+  // -1 = conexão direta | 0, 1, 2... = índice do proxy CORS
+  const [proxyIndex, setProxyIndex] = useState(-1);
   const [viewerCount, setViewerCount] = useState(() => getChannelBaseViewers(channel));
 
-  const detectedType = channel ? detectSourceType(channel.url) : 'unknown';
+  const rawUrl = (channel?.url || '').trim();
+  const detectedType = rawUrl ? detectSourceType(rawUrl) : 'unknown';
   const sourceType =
     channel?.type && channel.type !== 'unknown'
       ? channel.type
@@ -67,25 +104,32 @@ export default function UniversalPlayer({ channel }) {
   const isHls =
     sourceType === 'hls' ||
     sourceType === 'm3u8' ||
-    (channel?.url || '').toLowerCase().includes('.m3u8');
+    rawUrl.toLowerCase().includes('.m3u8');
 
   const isEmbed = ['youtube', 'vimeo', 'twitch', 'iframe'].includes(sourceType) && !isHls;
 
-  // Reseta o proxy ao trocar de canal
+  // Ao trocar de canal: se for HTTP em site HTTPS (Mixed Content), já começa pelo proxy 0
   useEffect(() => {
-    setProxyIndex(-1);
-  }, [channel?.url, channel?.id]);
+    if (!rawUrl) {
+      setProxyIndex(-1);
+      return;
+    }
+    if (!isEmbed && isMixedContent(rawUrl)) {
+      setProxyIndex(0);
+    } else {
+      setProxyIndex(-1);
+    }
+  }, [rawUrl, channel?.id, isEmbed]);
 
   // Define a audiência específica do canal e faz oscilar entre 100 e 10642
   useEffect(() => {
-    if (!channel?.url) return;
+    if (!rawUrl) return;
 
     const baseViewers = getChannelBaseViewers(channel);
     setViewerCount(baseViewers);
 
     const interval = setInterval(() => {
       setViewerCount((prev) => {
-        // Variação proporcional à audiência atual (de ~1% a 3%, no mínimo -15 a +15)
         const maxStep = Math.max(15, Math.floor(prev * 0.03));
         const delta = Math.floor(Math.random() * (maxStep * 2 + 1)) - maxStep;
         const next = prev + delta;
@@ -94,10 +138,10 @@ export default function UniversalPlayer({ channel }) {
     }, 4000);
 
     return () => clearInterval(interval);
-  }, [channel?.url, channel?.id, channel?.name]);
+  }, [rawUrl, channel?.id, channel?.name]);
 
   useEffect(() => {
-    if (!channel || !channel.url) return;
+    if (!channel || !rawUrl) return;
     setError(null);
     setLoading(true);
 
@@ -115,14 +159,11 @@ export default function UniversalPlayer({ channel }) {
     }
 
     // Define se usa URL direta ou através do proxy atual
-    const streamUrl =
-      proxyIndex >= 0 && proxyIndex < CORS_PROXIES.length
-        ? CORS_PROXIES[proxyIndex](channel.url)
-        : channel.url;
+    const activeProxy = proxyIndex >= 0 && proxyIndex < CORS_PROXIES.length ? CORS_PROXIES[proxyIndex] : null;
+    const streamUrl = activeProxy ? activeProxy(rawUrl) : rawUrl;
 
     const tryNextProxyOrFail = (message) => {
       if (proxyIndex + 1 < CORS_PROXIES.length) {
-        // Tenta o próximo proxy automaticamente sem mostrar erro
         setProxyIndex((prev) => prev + 1);
       } else {
         setError(message);
@@ -135,9 +176,17 @@ export default function UniversalPlayer({ channel }) {
         enableWorker: true,
         lowLatencyMode: true,
         backBufferLength: 90,
+        manifestLoadingTimeOut: 15000,
+        manifestLoadingMaxRetry: 2,
+        levelLoadingTimeOut: 15000,
+        fragLoadingTimeOut: 20000,
         // Força requisições sem cookies/credenciais para evitar bloqueios de CORS
-        xhrSetup: (xhr) => {
+        // e reescreve segmentos HTTP relativos/absolutos para o proxy quando necessário
+        xhrSetup: (xhr, url) => {
           xhr.withCredentials = false;
+          if (activeProxy && isMixedContent(url) && !url.includes('corsproxy.io') && !url.includes('allorigins.win') && !url.includes('codetabs.com')) {
+            xhr.open('GET', activeProxy(url), true);
+          }
         }
       });
       hlsRef.current = hls;
@@ -159,7 +208,9 @@ export default function UniversalPlayer({ channel }) {
           switch (data.type) {
             case Hls.ErrorTypes.NETWORK_ERROR:
               hls.destroy();
-              tryNextProxyOrFail('Não foi possível conectar ao servidor do canal. Ele pode estar offline no momento.');
+              tryNextProxyOrFail(
+                'Não foi possível conectar ao servidor do canal pela internet. Ele pode estar bloqueando acesso externo ou offline no momento.'
+              );
               break;
             case Hls.ErrorTypes.MEDIA_ERROR:
               hls.recoverMediaError();
@@ -173,10 +224,15 @@ export default function UniversalPlayer({ channel }) {
       });
     } else if (isHls && video.canPlayType('application/vnd.apple.mpegurl')) {
       video.src = streamUrl;
-      video.addEventListener('loadedmetadata', () => {
+      const onLoaded = () => {
         setLoading(false);
-        video.play().catch(() => {});
-      });
+        video.play().catch(() => {
+          setIsMuted(true);
+          video.muted = true;
+          video.play().catch(() => {});
+        });
+      };
+      video.addEventListener('loadedmetadata', onLoaded, { once: true });
       video.onerror = () => {
         tryNextProxyOrFail('Não foi possível abrir o canal no momento.');
       };
@@ -185,7 +241,11 @@ export default function UniversalPlayer({ channel }) {
       video.src = streamUrl;
       video.onloadeddata = () => {
         setLoading(false);
-        video.play().catch(() => {});
+        video.play().catch(() => {
+          setIsMuted(true);
+          video.muted = true;
+          video.play().catch(() => {});
+        });
       };
       video.onerror = () => {
         tryNextProxyOrFail('Formato não suportado ou link indisponível no momento.');
@@ -198,7 +258,7 @@ export default function UniversalPlayer({ channel }) {
         hlsRef.current = null;
       }
     };
-  }, [channel, isHls, isEmbed, retryKey, proxyIndex]);
+  }, [channel, rawUrl, isHls, isEmbed, retryKey, proxyIndex]);
 
   const togglePlay = () => {
     const v = videoRef.current;
@@ -230,23 +290,30 @@ export default function UniversalPlayer({ channel }) {
   };
 
   const handleRetry = () => {
-    setProxyIndex(-1);
+    setProxyIndex(!isEmbed && isMixedContent(rawUrl) ? 0 : -1);
     setRetryKey((k) => k + 1);
   };
 
   const renderEmbed = () => {
-    let embedUrl = channel.url;
-    if (sourceType === 'youtube') embedUrl = getYouTubeEmbedUrl(channel.url);
-    else if (sourceType === 'vimeo') embedUrl = getVimeoEmbedUrl(channel.url);
-    else if (sourceType === 'twitch') embedUrl = getTwitchEmbedUrl(channel.url);
+    let embedUrl = rawUrl;
+    if (sourceType === 'youtube') {
+      embedUrl = normalizeYouTubeEmbed(rawUrl, getYouTubeEmbedUrl);
+    } else if (sourceType === 'vimeo') {
+      embedUrl = getVimeoEmbedUrl(rawUrl);
+    } else if (sourceType === 'twitch') {
+      embedUrl = getTwitchEmbedUrl(rawUrl);
+    } else if (isMixedContent(rawUrl)) {
+      embedUrl = rawUrl.replace(/^http:\/\//i, 'https://');
+    }
 
     return (
       <iframe
-        key={channel.url + retryKey}
+        key={rawUrl + retryKey}
         src={embedUrl}
         title={channel.name}
         className="w-full h-full border-0"
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
+        referrerPolicy="strict-origin-when-cross-origin"
         allowFullScreen
       />
     );
@@ -332,7 +399,7 @@ export default function UniversalPlayer({ channel }) {
               Tentar Novamente
             </button>
             <a
-              href={channel.url}
+              href={rawUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 text-white font-medium text-sm hover:bg-white/20 transition"
