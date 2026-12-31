@@ -4825,7 +4825,7 @@ export const DEFAULT_CHANNELS = [
     "category": "Variedades",
     "country": "BR",
     "quality": "HD",
-    "logo": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRenKyC61cLd0odufBbdNeKf-wF3Olv3HRuAa-BvQ0fzw&s=10",
+    "logo": "https://observatoriodatv.com.br/wp-content/uploads/2020/03/CNN-logo-1024x616-2-e1593624706485.jpg",
     "url": "https://cdn-6.nxplay.com.br/CNN_BRASIL/index.m3u8?checkedby:iptvcat.net",
     "type": "hls",
     "description": "Transmissão ao vivo de CNN Brasil (720p)."
