@@ -1,23 +1,31 @@
-# BrasilPlay IPTV — Login Global & Banco de Dados (Firebase)
+# BrasilPlay IPTV — Plataforma Oficial em React
 
-Este pacote contém os arquivos prontos para adicionar login, cadastro e sincronização em nuvem ao seu site BrasilPlay IPTV.
+Site profissional e moderno de **canais ao vivo (IPTV)** construído em **React + Vite + Tailwind CSS + HLS.js**, com suporte universal a qualquer fonte de vídeo e gerenciamento completo de canais pelo usuário.
 
-## Conteúdo do pacote
-- `src/firebase.js` — Conexão com Firebase Authentication e Cloud Firestore.
-- `src/components/AuthScreen.jsx` — Tela de Login e Cadastro no visual do site.
-- `src/App.jsx` — Seu `App.jsx` já integrado com autenticação, sincronização automática e botão de Sair.
-- `firestore.rules` — Regras de segurança para proteger os dados de cada usuário.
+## ✨ Funcionalidades
+- **Player Universal Inteligente**: reproduz automaticamente:
+  - Streams **HLS (`.m3u8`)** com recuperação de erro via `hls.js`
+  - Vídeos diretos **MP4 / WebM / OGG**
+  - **YouTube**, **Vimeo**, **Twitch** e links **Embed/Iframe**
+- **Canais Abertos Pré-configurados**
+- **Adicionar Canais pelo Usuário**:
+  - Adicione 1 canal por vez (com nome, URL, categoria, qualidade e logo)
+  - Ou **importe listas completas `.m3u` / `.m3u8`** (upload de arquivo ou colar texto)
+- **Persistência Local (`localStorage`)**: seus canais personalizados e favoritos ficam salvos automaticamente no navegador.
+- **Design Dark Mode Glassmorphism** responsivo para celular, tablet e desktop.
 
-## Como instalar no seu projeto
-1. Copie a pasta `src/` deste pacote para dentro da raiz do seu projeto (substituindo `src/App.jsx`).
-2. No terminal do seu projeto, instale o Firebase:
+## 🚀 Como rodar no seu computador
+1. Extraia o arquivo `.zip`.
+2. Abra a pasta do projeto no terminal.
+3. Instale as dependências:
    ```bash
-   npm install firebase
+   npm install
    ```
-3. Acesse [console.firebase.google.com](https://console.firebase.google.com/) e crie um projeto gratuito.
-4. Ative:
-   - **Authentication** → Método de login: **E-mail/senha**.
-   - **Cloud Firestore** → Criar banco de dados.
-5. Em **Firestore Database → Regras**, cole o conteúdo de `firestore.rules` e publique.
-6. Em **Configurações do projeto → Seus apps (Web)**, copie suas credenciais e cole em `src/firebase.js`.
-7. Execute o projeto normalmente (`npm run dev` ou `npm run build`).
+4. Inicie o servidor de desenvolvimento:
+   ```bash
+   npm run dev
+   ```
+5. Para gerar a versão final para hospedagem:
+   ```bash
+   npm run build
+   ```

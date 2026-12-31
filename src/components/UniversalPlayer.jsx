@@ -11,8 +11,7 @@ import {
   Radio,
   ExternalLink,
   RefreshCw,
-  Users,
-  ShieldAlert
+  Users
 } from 'lucide-react';
 import {
   detectSourceType,
@@ -21,79 +20,27 @@ import {
   getTwitchEmbedUrl
 } from '../utils/videoUtils';
 
-const MIN_VIEWERS = 100;
-const MAX_VIEWERS = 10642;
-
-// Detecta se o link usa protocolo http://
-function isHttpUrl(url) {
-  return /^http:\/\//i.test((url || '').trim());
-}
-
-// Verifica se a página atual está em HTTPS
-function isPageHttps() {
-  if (typeof window === 'undefined') return false;
-  return window.location.protocol === 'https:';
-}
-
-// Força a página atual a cair para o protocolo http:// (removendo o HTTPS da sessão)
-function forceHttpProtocol(channelId) {
-  if (typeof window === 'undefined') return false;
-  const host = window.location.hostname;
-  // Evita quebrar ambiente local se não for necessário
-  if (window.location.protocol === 'https:' && host !== 'localhost' && host !== '127.0.0.1') {
-    const targetUrl = new URL(window.location.href);
-    targetUrl.protocol = 'http:';
-    if (channelId) {
-      targetUrl.searchParams.set('channel', channelId);
-    }
-    // Usa replace para não poluir o histórico com o redirecionamento
-    window.location.replace(targetUrl.toString());
-    return true;
-  }
-  return false;
-}
-
-// Normaliza a URL do YouTube para garantir que abra em HTTPS com origin e autoplay corretos
-function normalizeYouTubeEmbed(url, fallbackFn) {
-  let embedUrl = fallbackFn ? fallbackFn(url) : url;
-  if (!embedUrl) return url;
-
-  try {
-    const watchMatch = embedUrl.match(/(?:youtube\.com\/(?:watch\?v=|live\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
-    if (watchMatch && !embedUrl.includes('/embed/')) {
-      embedUrl = `https://www.youtube.com/embed/${watchMatch[1]}`;
-    }
-
-    const parsed = new URL(embedUrl.startsWith('//') ? `https:${embedUrl}` : embedUrl);
-    parsed.protocol = 'https:';
-    parsed.searchParams.set('autoplay', '1');
-    parsed.searchParams.set('playsinline', '1');
-    parsed.searchParams.set('rel', '0');
-    parsed.searchParams.set('modestbranding', '1');
-    parsed.searchParams.set('enablejsapi', '1');
-    if (typeof window !== 'undefined' && window.location.origin && window.location.origin !== 'null') {
-      parsed.searchParams.set('origin', window.location.origin);
-    }
-    return parsed.toString();
-  } catch {
-    return embedUrl;
-  }
-}
-
-// Gera uma audiência base consistente para cada canal entre 100 e 10642
-function getChannelBaseViewers(channel) {
-  const key = `${channel?.id || ''}-${channel?.name || ''}-${channel?.url || ''}`;
-  if (!key.replace(/-/g, '')) {
-    return Math.floor(Math.random() * (MAX_VIEWERS - MIN_VIEWERS + 1)) + MIN_VIEWERS;
-  }
-
+// Gera uma faixa de audiência fictícia baseada no canal/programação (entre 100 e 10.542)
+function getViewerBounds(channel) {
+  if (!channel) return { min: 100, max: 500, initial: 250 };
+  const seedStr = `${channel.id || ''}-${channel.name || ''}-${channel.currentProgram || ''}`;
   let hash = 0;
-  for (let i = 0; i < key.length; i++) {
-    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  for (let i = 0; i < seedStr.length; i++) {
+    hash = (hash * 31 + seedStr.charCodeAt(i)) % 100000;
   }
 
-  const range = MAX_VIEWERS - MIN_VIEWERS + 1;
-  return MIN_VIEWERS + (hash % range);
+  const absHash = Math.abs(hash);
+  // Base entre 100 e 10.542 dependendo da programação/canal
+  const minBound = 100;
+  const maxBound = 10542;
+  const range = maxBound - minBound;
+  const initial = minBound + (absHash % (range + 1));
+
+  return {
+    min: minBound,
+    max: maxBound,
+    initial
+  };
 }
 
 export default function UniversalPlayer({ channel }) {
@@ -104,61 +51,33 @@ export default function UniversalPlayer({ channel }) {
   const [isPlaying, setIsPlaying] = useState(true);
   const [isMuted, setIsMuted] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
-  const [redirectingToHttp, setRedirectingToHttp] = useState(false);
-  const [viewerCount, setViewerCount] = useState(() => getChannelBaseViewers(channel));
+  const [viewers, setViewers] = useState(() => getViewerBounds(channel).initial);
 
-  const rawUrl = (channel?.url || '').trim();
-  const detectedType = rawUrl ? detectSourceType(rawUrl) : 'unknown';
-  const sourceType =
-    channel?.type && channel.type !== 'unknown'
-      ? channel.type
-      : detectedType;
+  const sourceType = channel ? (channel.type || detectSourceType(channel.url)) : 'unknown';
+  const isEmbed = ['youtube', 'vimeo', 'twitch', 'iframe'].includes(sourceType);
 
-  const isHls =
-    sourceType === 'hls' ||
-    sourceType === 'm3u8' ||
-    rawUrl.toLowerCase().includes('.m3u8');
-
-  const isEmbed = ['youtube', 'vimeo', 'twitch', 'iframe'].includes(sourceType) && !isHls;
-  const isHttpStream = !isEmbed && isHttpUrl(rawUrl);
-
-  // Sempre que selecionar um canal com protocolo http:// (m3u8/hls/vídeo direto),
-  // força a página inteira a cair para http:// (sem SSL/HTTPS) para o player abrir direto.
+  // Atualiza contagem de espectadores fictícios conforme o canal/programação muda
   useEffect(() => {
-    if (!rawUrl || !isHttpStream) {
-      setRedirectingToHttp(false);
-      return;
-    }
-
-    if (isPageHttps()) {
-      const willRedirect = forceHttpProtocol(channel?.id);
-      if (willRedirect) {
-        setRedirectingToHttp(true);
-      }
-    }
-  }, [rawUrl, isHttpStream, channel?.id]);
-
-  // Define a audiência específica do canal e faz oscilar entre 100 e 10642
-  useEffect(() => {
-    if (!rawUrl) return;
-
-    const baseViewers = getChannelBaseViewers(channel);
-    setViewerCount(baseViewers);
+    if (!channel) return;
+    const bounds = getViewerBounds(channel);
+    setViewers(bounds.initial);
 
     const interval = setInterval(() => {
-      setViewerCount((prev) => {
-        const maxStep = Math.max(15, Math.floor(prev * 0.03));
-        const delta = Math.floor(Math.random() * (maxStep * 2 + 1)) - maxStep;
+      setViewers((prev) => {
+        // Variação aleatória suave (-45 a +55) para parecer audiência real ao vivo
+        const delta = Math.floor(Math.random() * 101) - 45;
         const next = prev + delta;
-        return Math.min(MAX_VIEWERS, Math.max(MIN_VIEWERS, next));
+        if (next < 100) return 100 + Math.floor(Math.random() * 30);
+        if (next > 10542) return 10542 - Math.floor(Math.random() * 30);
+        return next;
       });
-    }, 4000);
+    }, 3500);
 
     return () => clearInterval(interval);
-  }, [rawUrl, channel?.id, channel?.name]);
+  }, [channel]);
 
   useEffect(() => {
-    if (!channel || !rawUrl || redirectingToHttp) return;
+    if (!channel || !channel.url) return;
     setError(null);
     setLoading(true);
 
@@ -170,30 +89,21 @@ export default function UniversalPlayer({ channel }) {
     const video = videoRef.current;
     if (!video) return;
 
+    // Limpa instância HLS anterior
     if (hlsRef.current) {
       hlsRef.current.destroy();
       hlsRef.current = null;
     }
 
-    // Força o uso direto da URL original (mantendo http:// intacto, sem converter para https://)
-    const streamUrl = rawUrl;
-
-    if (isHls && Hls.isSupported()) {
+    if (sourceType === 'hls' && Hls.isSupported()) {
       const hls = new Hls({
         enableWorker: true,
         lowLatencyMode: true,
         backBufferLength: 90,
-        manifestLoadingTimeOut: 15000,
-        manifestLoadingMaxRetry: 3,
-        levelLoadingTimeOut: 15000,
-        fragLoadingTimeOut: 20000,
-        xhrSetup: (xhr) => {
-          xhr.withCredentials = false;
-        }
       });
       hlsRef.current = hls;
 
-      hls.loadSource(streamUrl);
+      hls.loadSource(channel.url);
       hls.attachMedia(video);
 
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
@@ -209,50 +119,33 @@ export default function UniversalPlayer({ channel }) {
         if (data.fatal) {
           switch (data.type) {
             case Hls.ErrorTypes.NETWORK_ERROR:
-              hls.destroy();
-              setError(
-                isHttpStream && isPageHttps()
-                  ? 'Seu navegador/servidor manteve o site em HTTPS e bloqueou o sinal HTTP://. Desative "Always Use HTTPS" no domínio ou abra o link direto.'
-                  : 'Não foi possível conectar ao servidor HTTP/HTTPS do canal. Ele pode estar offline ou bloqueando CORS.'
-              );
+              setError('Não foi possível conectar ao servidor do canal (pode estar offline ou bloqueado por CORS).');
               setLoading(false);
+              hls.destroy();
               break;
             case Hls.ErrorTypes.MEDIA_ERROR:
               hls.recoverMediaError();
               break;
             default:
-              hls.destroy();
               setError('Erro ao reproduzir este fluxo de vídeo. Verifique o link informado.');
               setLoading(false);
+              hls.destroy();
               break;
           }
         }
       });
-    } else if (isHls && video.canPlayType('application/vnd.apple.mpegurl')) {
-      video.src = streamUrl;
-      const onLoaded = () => {
+    } else if (sourceType === 'hls' && video.canPlayType('application/vnd.apple.mpegurl')) {
+      video.src = channel.url;
+      video.addEventListener('loadedmetadata', () => {
         setLoading(false);
-        video.play().catch(() => {
-          setIsMuted(true);
-          video.muted = true;
-          video.play().catch(() => {});
-        });
-      };
-      video.addEventListener('loadedmetadata', onLoaded, { once: true });
-      video.onerror = () => {
-        setError('Não foi possível abrir o canal no momento.');
-        setLoading(false);
-      };
+        video.play().catch(() => {});
+      });
     } else {
-      // MP4, WebM, OGG direto em http:// ou https://
-      video.src = streamUrl;
+      // MP4, WebM, OGG direto
+      video.src = channel.url;
       video.onloadeddata = () => {
         setLoading(false);
-        video.play().catch(() => {
-          setIsMuted(true);
-          video.muted = true;
-          video.play().catch(() => {});
-        });
+        video.play().catch(() => {});
       };
       video.onerror = () => {
         setError('Formato não suportado ou link indisponível no momento.');
@@ -266,7 +159,7 @@ export default function UniversalPlayer({ channel }) {
         hlsRef.current = null;
       }
     };
-  }, [channel, rawUrl, isHls, isEmbed, isHttpStream, retryKey, redirectingToHttp]);
+  }, [channel, sourceType, isEmbed, retryKey]);
 
   const togglePlay = () => {
     const v = videoRef.current;
@@ -297,32 +190,19 @@ export default function UniversalPlayer({ channel }) {
     }
   };
 
-  const handleRetry = () => {
-    if (isHttpStream && isPageHttps()) {
-      forceHttpProtocol(channel?.id);
-      return;
-    }
-    setRetryKey((k) => k + 1);
-  };
-
   const renderEmbed = () => {
-    let embedUrl = rawUrl;
-    if (sourceType === 'youtube') {
-      embedUrl = normalizeYouTubeEmbed(rawUrl, getYouTubeEmbedUrl);
-    } else if (sourceType === 'vimeo') {
-      embedUrl = getVimeoEmbedUrl(rawUrl);
-    } else if (sourceType === 'twitch') {
-      embedUrl = getTwitchEmbedUrl(rawUrl);
-    }
+    let embedUrl = channel.url;
+    if (sourceType === 'youtube') embedUrl = getYouTubeEmbedUrl(channel.url);
+    else if (sourceType === 'vimeo') embedUrl = getVimeoEmbedUrl(channel.url);
+    else if (sourceType === 'twitch') embedUrl = getTwitchEmbedUrl(channel.url);
 
     return (
       <iframe
-        key={rawUrl + retryKey}
+        key={channel.url + retryKey}
         src={embedUrl}
         title={channel.name}
         className="w-full h-full border-0"
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
-        referrerPolicy="no-referrer-when-downgrade"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
         allowFullScreen
       />
     );
@@ -342,28 +222,23 @@ export default function UniversalPlayer({ channel }) {
       id="brasilplay-player-container"
       className="relative aspect-video w-full rounded-2xl overflow-hidden bg-black border border-white/10 shadow-2xl shadow-black/60 group"
     >
-      {/* Badge Ao Vivo + Espectadores + Qualidade */}
+      {/* Badge Ao Vivo + Qualidade + Espectadores */}
       <div className="absolute top-4 left-4 z-20 flex flex-wrap items-center gap-2 pointer-events-none">
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-600/90 backdrop-blur-md text-white text-xs font-bold tracking-wider shadow-lg">
           <span className="w-2 h-2 rounded-full bg-white live-dot" />
           AO VIVO
         </span>
-        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 text-white text-xs font-semibold tabular-nums">
+        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-md border border-white/15 text-white text-xs font-semibold shadow-lg">
           <Users className="w-3.5 h-3.5 text-brand-green" />
-          {viewerCount.toLocaleString('pt-BR')} assistindo
+          <span>{viewers.toLocaleString('pt-BR')}</span>
+          <span className="hidden sm:inline text-slate-300 font-normal">assistindo</span>
         </span>
         <span className="px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 text-brand-yellow text-xs font-bold">
           {channel.quality || 'HD'}
         </span>
         <span className="hidden sm:inline-block px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/15 text-slate-200 text-xs font-medium uppercase">
-          {isHls ? 'hls / m3u8' : sourceType}
+          {sourceType}
         </span>
-        {isHttpStream && (
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-600/80 backdrop-blur-md text-white text-xs font-medium">
-            <ShieldAlert className="w-3 h-3" />
-            Modo HTTP:// Direto
-          </span>
-        )}
       </div>
 
       {/* Área do Vídeo */}
@@ -382,14 +257,10 @@ export default function UniversalPlayer({ channel }) {
       )}
 
       {/* Loading Overlay */}
-      {(loading || redirectingToHttp) && !error && (
+      {loading && !error && (
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-black/70 backdrop-blur-sm">
           <Loader2 className="w-10 h-10 text-brand-green animate-spin mb-3" />
-          <p className="text-sm font-medium text-slate-200">
-            {redirectingToHttp
-              ? 'Alterando para protocolo HTTP:// para abrir o canal...'
-              : `Conectando ao sinal de ${channel.name}...`}
-          </p>
+          <p className="text-sm font-medium text-slate-200">Conectando ao sinal de {channel.name}...</p>
         </div>
       )}
 
@@ -401,14 +272,14 @@ export default function UniversalPlayer({ channel }) {
           <p className="text-sm text-slate-400 max-w-md mb-5">{error}</p>
           <div className="flex flex-wrap items-center justify-center gap-3">
             <button
-              onClick={handleRetry}
+              onClick={() => setRetryKey((k) => k + 1)}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-brand-green text-black font-bold text-sm hover:brightness-110 transition"
             >
               <RefreshCw className="w-4 h-4" />
-              {isHttpStream && isPageHttps() ? 'Forçar HTTP://' : 'Tentar Novamente'}
+              Tentar Novamente
             </button>
             <a
-              href={rawUrl}
+              href={channel.url}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 text-white font-medium text-sm hover:bg-white/20 transition"
