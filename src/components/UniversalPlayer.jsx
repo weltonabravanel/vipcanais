@@ -24,27 +24,54 @@ import {
 const MIN_VIEWERS = 100;
 const MAX_VIEWERS = 10642;
 
-// Proxies de fallback caso o servidor do canal bloqueie CORS ou seja HTTP em página HTTPS.
-// Recomendação para produção: substitua pelo seu próprio endpoint (ex: '/api/proxy?url=')
+// Proxies de fallback para abrir canais http:// em sites https:// e contornar CORS.
+// Recomendação para produção: adicione também o seu próprio endpoint (ex: '/api/proxy?url=') no início da lista.
 const CORS_PROXIES = [
   (url) => `https://corsproxy.io/?url=${encodeURIComponent(url)}`,
   (url) => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
   (url) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(url)}`
 ];
 
-// Verifica se a página atual está em HTTPS (rede pública/produção) e o stream é HTTP
-function isMixedContent(url) {
-  if (typeof window === 'undefined' || !url) return false;
-  return window.location.protocol === 'https:' && /^http:\/\//i.test(url.trim());
+// Detecta se o link usa protocolo http://
+function isHttpUrl(url) {
+  return /^http:\/\//i.test((url || '').trim());
 }
 
-// Normaliza a URL do YouTube para garantir que abra em HTTPS com origin e autoplay corretos na internet
+// Verifica se a página atual está em HTTPS e o stream/canal está em HTTP (Mixed Content)
+function isMixedContent(url) {
+  if (typeof window === 'undefined' || !url) return false;
+  return window.location.protocol === 'https:' && isHttpUrl(url);
+}
+
+// Verifica se uma URL já está passando por um dos proxies conhecidos
+function isAlreadyProxied(url) {
+  if (!url) return false;
+  return (
+    url.includes('corsproxy.io') ||
+    url.includes('allorigins.win') ||
+    url.includes('codetabs.com') ||
+    url.includes('/api/proxy')
+  );
+}
+
+// Resolve URLs relativas dentro de playlists .m3u8 usando a URL base original do canal
+function resolveRelativeUrl(baseUrl, targetUrl) {
+  if (!targetUrl) return targetUrl;
+  const trimmed = targetUrl.trim();
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  try {
+    return new URL(trimmed, baseUrl).toString();
+  } catch {
+    return trimmed;
+  }
+}
+
+// Normaliza a URL do YouTube para garantir que abra em HTTPS com origin e autoplay corretos
 function normalizeYouTubeEmbed(url, fallbackFn) {
   let embedUrl = fallbackFn ? fallbackFn(url) : url;
   if (!embedUrl) return url;
 
   try {
-    // Se ainda for link comum do YouTube, converte para /embed/
     const watchMatch = embedUrl.match(/(?:youtube\.com\/(?:watch\?v=|live\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
     if (watchMatch && !embedUrl.includes('/embed/')) {
       embedUrl = `https://www.youtube.com/embed/${watchMatch[1]}`;
@@ -90,7 +117,7 @@ export default function UniversalPlayer({ channel }) {
   const [isPlaying, setIsPlaying] = useState(true);
   const [isMuted, setIsMuted] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
-  // -1 = conexão direta | 0, 1, 2... = índice do proxy CORS
+  // -1 = conexão direta | 0, 1, 2... = índice do proxy CORS/HTTP
   const [proxyIndex, setProxyIndex] = useState(-1);
   const [viewerCount, setViewerCount] = useState(() => getChannelBaseViewers(channel));
 
@@ -108,7 +135,7 @@ export default function UniversalPlayer({ channel }) {
 
   const isEmbed = ['youtube', 'vimeo', 'twitch', 'iframe'].includes(sourceType) && !isHls;
 
-  // Ao trocar de canal: se for HTTP em site HTTPS (Mixed Content), já começa pelo proxy 0
+  // Ao trocar de canal: se for http:// em um site https://, já inicia pelo proxy 0 (evita bloqueio do navegador)
   useEffect(() => {
     if (!rawUrl) {
       setProxyIndex(-1);
@@ -158,8 +185,10 @@ export default function UniversalPlayer({ channel }) {
       hlsRef.current = null;
     }
 
-    // Define se usa URL direta ou através do proxy atual
-    const activeProxy = proxyIndex >= 0 && proxyIndex < CORS_PROXIES.length ? CORS_PROXIES[proxyIndex] : null;
+    const activeProxy =
+      proxyIndex >= 0 && proxyIndex < CORS_PROXIES.length
+        ? CORS_PROXIES[proxyIndex]
+        : null;
     const streamUrl = activeProxy ? activeProxy(rawUrl) : rawUrl;
 
     const tryNextProxyOrFail = (message) => {
@@ -180,12 +209,17 @@ export default function UniversalPlayer({ channel }) {
         manifestLoadingMaxRetry: 2,
         levelLoadingTimeOut: 15000,
         fragLoadingTimeOut: 20000,
-        // Força requisições sem cookies/credenciais para evitar bloqueios de CORS
-        // e reescreve segmentos HTTP relativos/absolutos para o proxy quando necessário
+        // Força requisições sem credenciais e roteia tanto o manifesto quanto
+        // todos os segmentos (.ts/.m3u8) http:// pelo proxy quando o site está em https://
         xhrSetup: (xhr, url) => {
           xhr.withCredentials = false;
-          if (activeProxy && isMixedContent(url) && !url.includes('corsproxy.io') && !url.includes('allorigins.win') && !url.includes('codetabs.com')) {
-            xhr.open('GET', activeProxy(url), true);
+          if (!activeProxy || isAlreadyProxied(url)) return;
+
+          const resolvedUrl = resolveRelativeUrl(rawUrl, url);
+          // Quando o canal é http:// em site https:// ou já estamos usando proxy,
+          // reescreve a requisição para passar pelo túnel HTTPS do proxy
+          if (isMixedContent(resolvedUrl) || isHttpUrl(resolvedUrl) || isMixedContent(rawUrl)) {
+            xhr.open('GET', activeProxy(resolvedUrl), true);
           }
         }
       });
@@ -237,7 +271,7 @@ export default function UniversalPlayer({ channel }) {
         tryNextProxyOrFail('Não foi possível abrir o canal no momento.');
       };
     } else {
-      // MP4, WebM, OGG direto
+      // MP4, WebM, OGG direto (também passa pelo proxy se for http:// em site https://)
       video.src = streamUrl;
       video.onloadeddata = () => {
         setLoading(false);
@@ -303,7 +337,8 @@ export default function UniversalPlayer({ channel }) {
     } else if (sourceType === 'twitch') {
       embedUrl = getTwitchEmbedUrl(rawUrl);
     } else if (isMixedContent(rawUrl)) {
-      embedUrl = rawUrl.replace(/^http:\/\//i, 'https://');
+      // Para iframes http:// em site https://, usa o proxy HTTPS ou tenta promover para https://
+      embedUrl = `https://corsproxy.io/?url=${encodeURIComponent(rawUrl)}`;
     }
 
     return (
@@ -352,7 +387,7 @@ export default function UniversalPlayer({ channel }) {
         {proxyIndex >= 0 && (
           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-600/70 backdrop-blur-md text-white text-xs font-medium">
             <Shield className="w-3 h-3" />
-            Rota Alternativa
+            {isMixedContent(rawUrl) ? 'Túnel HTTP → HTTPS' : 'Rota Alternativa'}
           </span>
         )}
       </div>
@@ -378,7 +413,7 @@ export default function UniversalPlayer({ channel }) {
           <Loader2 className="w-10 h-10 text-brand-green animate-spin mb-3" />
           <p className="text-sm font-medium text-slate-200">
             {proxyIndex >= 0
-              ? `Reconectando via rota alternativa (${proxyIndex + 1})...`
+              ? `Abrindo canal via túnel seguro (${proxyIndex + 1})...`
               : `Conectando ao sinal de ${channel.name}...`}
           </p>
         </div>
