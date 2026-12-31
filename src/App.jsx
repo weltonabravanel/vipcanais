@@ -60,9 +60,96 @@ const STORAGE_KEY_CUSTOM = 'brasilplay_custom_channels_v1';
 const STORAGE_KEY_FAVS = 'brasilplay_favorite_ids_v1';
 const STORAGE_KEY_PLAN = 'brasilplay_selected_plan_v1';
 const STORAGE_KEY_VOTES = 'brasilplay_channel_votes_v1';
+const STORAGE_KEY_USER_CACHE = 'brasilplay_user_profile_cache_v1';
+const STORAGE_KEY_SEARCH_CACHE = 'brasilplay_search_cache_v1';
+const STORAGE_KEY_LAST_CHANNEL = 'brasilplay_last_channel_v1';
+
+const USER_CACHE_TTL_MS = 1000 * 60 * 15; // 15 minutos de cache para dados do Firestore
+const SEARCH_CACHE_MAX_ENTRIES = 60; // Limite de buscas cacheadas em memória/localStorage
 const QR_CODE_URL = 'https://radiojobs.com.br/qr2.png';
 const SHARE_SITE_URL = 'https://www.brasiltube.com.br';
 const SHARE_SITE_DISPLAY = 'www.brasiltube.com.br';
+
+// --- Sistema de Cache em Memória + localStorage (Stale-While-Revalidate) ---
+const memoryCache = {
+  userProfiles: new Map(),
+  searchResults: new Map(),
+  preloadedLogos: new Set()
+};
+
+const readJsonStorage = (key, fallback = null) => {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+const writeJsonStorage = (key, value) => {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (e) {
+    console.warn(`Cache localStorage indisponível para ${key}:`, e);
+  }
+};
+
+const getCachedUserProfile = (uid) => {
+  if (!uid) return null;
+
+  // 1) Tenta cache em memória (mais rápido)
+  const memEntry = memoryCache.userProfiles.get(uid);
+  if (memEntry && Date.now() - memEntry.timestamp < USER_CACHE_TTL_MS) {
+    return memEntry.data;
+  }
+
+  // 2) Tenta cache persistente no localStorage
+  const allProfiles = readJsonStorage(STORAGE_KEY_USER_CACHE, {});
+  const storedEntry = allProfiles?.[uid];
+  if (storedEntry && storedEntry.data) {
+    const isFresh = Date.now() - storedEntry.timestamp < USER_CACHE_TTL_MS;
+    if (isFresh) {
+      memoryCache.userProfiles.set(uid, storedEntry);
+    }
+    // Retorna mesmo se stale para renderização imediata (SWR)
+    return { ...storedEntry.data, __isStale: !isFresh };
+  }
+
+  return null;
+};
+
+const setCachedUserProfile = (uid, data) => {
+  if (!uid || !data) return;
+  const entry = { timestamp: Date.now(), data };
+  memoryCache.userProfiles.set(uid, entry);
+
+  const allProfiles = readJsonStorage(STORAGE_KEY_USER_CACHE, {});
+  allProfiles[uid] = entry;
+  writeJsonStorage(STORAGE_KEY_USER_CACHE, allProfiles);
+};
+
+const clearCachedUserProfile = (uid) => {
+  if (uid) {
+    memoryCache.userProfiles.delete(uid);
+    const allProfiles = readJsonStorage(STORAGE_KEY_USER_CACHE, {});
+    if (allProfiles[uid]) {
+      delete allProfiles[uid];
+      writeJsonStorage(STORAGE_KEY_USER_CACHE, allProfiles);
+    }
+  }
+};
+
+const preloadChannelLogos = (channels = [], limit = 24) => {
+  if (typeof window === 'undefined' || !Array.isArray(channels)) return;
+  const slice = channels.slice(0, limit);
+  slice.forEach((ch) => {
+    if (!ch?.logo || memoryCache.preloadedLogos.has(ch.logo)) return;
+    memoryCache.preloadedLogos.add(ch.logo);
+    const img = new Image();
+    img.decoding = 'async';
+    img.src = ch.logo;
+  });
+};
 
 const PLANS = [
   {
@@ -152,22 +239,8 @@ const getInitialViewers = (id) => {
   return 180 + (hash % 3820);
 };
 
-const readStorageVotes = () => {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY_VOTES);
-    return saved ? JSON.parse(saved) : {};
-  } catch {
-    return {};
-  }
-};
-
-const writeStorageVotes = (value) => {
-  try {
-    localStorage.setItem(STORAGE_KEY_VOTES, JSON.stringify(value));
-  } catch (e) {
-    console.error(`Erro ao salvar ${STORAGE_KEY_VOTES}:`, e);
-  }
-};
+const readStorageVotes = () => readJsonStorage(STORAGE_KEY_VOTES, {});
+const writeStorageVotes = (value) => writeJsonStorage(STORAGE_KEY_VOTES, value);
 
 const normalizeText = (value = '') =>
   String(value)
@@ -234,34 +307,15 @@ const parseSearchQuery = (rawQuery) => {
 };
 
 const readStorageArray = (key) => {
-  try {
-    const saved = localStorage.getItem(key);
-    if (!saved) return [];
-    const parsed = JSON.parse(saved);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  const parsed = readJsonStorage(key, []);
+  return Array.isArray(parsed) ? parsed : [];
 };
 
-const writeStorageArray = (key, value) => {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch (e) {
-    console.error(`Erro ao salvar ${key}:`, e);
-  }
-};
+const writeStorageArray = (key, value) => writeJsonStorage(key, value);
 
 const readSavedPlan = () => {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY_PLAN);
-    if (!saved) return null;
-    const parsed = JSON.parse(saved);
-    if (parsed && parsed.planId) return parsed;
-    return null;
-  } catch {
-    return null;
-  }
+  const parsed = readJsonStorage(STORAGE_KEY_PLAN, null);
+  return parsed && parsed.planId ? parsed : null;
 };
 
 const writeSavedPlan = (value) => {
@@ -590,7 +644,6 @@ const PlayerFooterBar = React.memo(function PlayerFooterBar({
   const [viewers, setViewers] = useState(() => (channel ? getInitialViewers(channel.id) : 0));
   const shareMenuRef = useRef(null);
 
-  // Atualiza audiência e fecha menu de compartilhar quando muda o canal no ar
   useEffect(() => {
     if (!channel) return;
     setViewers(getInitialViewers(channel.id));
@@ -607,7 +660,6 @@ const PlayerFooterBar = React.memo(function PlayerFooterBar({
     return () => clearInterval(interval);
   }, [channel?.id]);
 
-  // Fecha menu de compartilhamento ao clicar fora
   useEffect(() => {
     if (!shareOpen) return;
     const handleClickOutside = (e) => {
@@ -675,7 +727,6 @@ const PlayerFooterBar = React.memo(function PlayerFooterBar({
 
   return (
     <div className="mt-2.5 rounded-xl bg-[#0D131F] border border-white/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-      {/* Informações do canal no ar */}
       <div className="flex items-center gap-3 min-w-0">
         <div className="w-10 h-10 rounded-lg bg-black/70 border border-white/10 flex items-center justify-center p-1.5 shrink-0">
           <ChannelLogo
@@ -699,9 +750,7 @@ const PlayerFooterBar = React.memo(function PlayerFooterBar({
         </div>
       </div>
 
-      {/* Ações do rodapé: Curtir / Descurtir / Compartilhar / Teatro */}
       <div className="flex items-center gap-2 flex-wrap">
-        {/* Grupo Curtir / Descurtir com valores aleatórios por canal */}
         <div className="inline-flex items-center rounded-lg bg-white/5 border border-white/10 overflow-hidden">
           <button
             type="button"
@@ -734,7 +783,6 @@ const PlayerFooterBar = React.memo(function PlayerFooterBar({
           </button>
         </div>
 
-        {/* Botão Compartilhar com menu de redes sociais */}
         <div className="relative" ref={shareMenuRef}>
           <button
             type="button"
@@ -819,7 +867,6 @@ const PlayerFooterBar = React.memo(function PlayerFooterBar({
           )}
         </div>
 
-        {/* Botão Modo Teatro */}
         <button
           type="button"
           onClick={onToggleTheater}
@@ -1138,18 +1185,40 @@ export default function App() {
   const desktopSearchRef = useRef(null);
   const mobileSearchRef = useRef(null);
   const sidebarResultsRef = useRef(null);
+  const syncTimerRef = useRef(null);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       if (currentUser) {
         setUser(currentUser);
         setAuthLoading(false);
-        setChannelsLoading(true);
         setShowPlanScreenOnLogin(true);
+
+        // Estratégia Stale-While-Revalidate: carrega do cache instantaneamente
+        const cachedProfile = getCachedUserProfile(currentUser.uid);
+        if (cachedProfile) {
+          if (Array.isArray(cachedProfile.customChannels)) {
+            setCustomChannels(cachedProfile.customChannels);
+          }
+          if (Array.isArray(cachedProfile.favorites)) {
+            setFavorites(cachedProfile.favorites);
+          }
+          if (cachedProfile.selectedPlan?.planId) {
+            setSavedPlan(cachedProfile.selectedPlan);
+            setSelectedPlanId(cachedProfile.selectedPlan.planId);
+            writeSavedPlan(cachedProfile.selectedPlan);
+          }
+          setChannelsLoading(false);
+        } else {
+          setChannelsLoading(true);
+        }
+
+        // Revalida em segundo plano com o Firestore apenas se necessário
         try {
           const snap = await getDoc(doc(db, 'users', currentUser.uid));
           if (snap.exists()) {
             const data = snap.data();
+            setCachedUserProfile(currentUser.uid, data);
             if (Array.isArray(data.customChannels)) setCustomChannels(data.customChannels);
             if (Array.isArray(data.favorites)) setFavorites(data.favorites);
             if (data.selectedPlan?.planId) {
@@ -1173,14 +1242,31 @@ export default function App() {
     return () => unsubscribe();
   }, []);
 
+  // Sincroniza no Firestore com debounce de 800ms + atualiza cache local imediatamente
   useEffect(() => {
     if (!user || channelsLoading) return;
-    setDoc(
-      doc(db, 'users', user.uid),
-      { customChannels, favorites },
-      { merge: true }
-    ).catch((err) => console.error('Erro ao sincronizar no banco:', err));
-  }, [customChannels, favorites, user, channelsLoading]);
+
+    const currentCached = getCachedUserProfile(user.uid) || {};
+    setCachedUserProfile(user.uid, {
+      ...currentCached,
+      customChannels,
+      favorites,
+      selectedPlan: savedPlan || currentCached.selectedPlan
+    });
+
+    if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+    syncTimerRef.current = setTimeout(() => {
+      setDoc(
+        doc(db, 'users', user.uid),
+        { customChannels, favorites },
+        { merge: true }
+      ).catch((err) => console.error('Erro ao sincronizar no banco:', err));
+    }, 800);
+
+    return () => {
+      if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+    };
+  }, [customChannels, favorites, savedPlan, user, channelsLoading]);
 
   useEffect(() => {
     writeStorageVotes(votes);
@@ -1216,6 +1302,8 @@ export default function App() {
       writeSavedPlan(planRecord);
 
       if (user) {
+        const currentCached = getCachedUserProfile(user.uid) || {};
+        setCachedUserProfile(user.uid, { ...currentCached, selectedPlan: planRecord });
         setDoc(
           doc(db, 'users', user.uid),
           { selectedPlan: planRecord },
@@ -1243,6 +1331,8 @@ export default function App() {
       writeSavedPlan(planRecord);
 
       if (user) {
+        const currentCached = getCachedUserProfile(user.uid) || {};
+        setCachedUserProfile(user.uid, { ...currentCached, selectedPlan: planRecord });
         setDoc(
           doc(db, 'users', user.uid),
           { selectedPlan: planRecord },
@@ -1254,9 +1344,12 @@ export default function App() {
   );
 
   const handleSignOut = useCallback(() => {
+    if (user?.uid) {
+      clearCachedUserProfile(user.uid);
+    }
     setShowPlanScreenOnLogin(false);
     signOut(auth);
-  }, []);
+  }, [user?.uid]);
 
   const allChannels = useMemo(() => {
     const seen = new Set();
@@ -1268,6 +1361,16 @@ export default function App() {
     }
     return merged;
   }, [customChannels]);
+
+  // Pré-carrega os logos dos primeiros canais no cache do navegador para exibição instantânea
+  useEffect(() => {
+    preloadChannelLogos(allChannels, 24);
+  }, [allChannels]);
+
+  // Limpa cache de busca quando a lista de canais ou favoritos muda
+  useEffect(() => {
+    memoryCache.searchResults.clear();
+  }, [allChannels, favorites]);
 
   const indexedChannels = useMemo(() => {
     return allChannels.map((ch) => {
@@ -1305,7 +1408,13 @@ export default function App() {
     return counts;
   }, [allChannels, customChannels.length]);
 
-  const [activeChannelId, setActiveChannelId] = useState(() => allChannels[0]?.id ?? null);
+  const [activeChannelId, setActiveChannelId] = useState(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEY_LAST_CHANNEL) || allChannels[0]?.id || null;
+    } catch {
+      return allChannels[0]?.id ?? null;
+    }
+  });
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const [selectedCategory, setSelectedCategory] = useState('Todos');
@@ -1313,6 +1422,16 @@ export default function App() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isTheaterMode, setIsTheaterMode] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  // Salva o último canal assistido no cache local
+  useEffect(() => {
+    if (!activeChannelId) return;
+    try {
+      localStorage.setItem(STORAGE_KEY_LAST_CHANNEL, String(activeChannelId));
+    } catch {
+      // ignora erro de cota
+    }
+  }, [activeChannelId]);
 
   const activeChannel = useMemo(() => {
     if (!allChannels.length) return null;
@@ -1381,6 +1500,11 @@ export default function App() {
   }, []);
 
   const filteredChannels = useMemo(() => {
+    const cacheKey = `${deferredSearchQuery.trim().toLowerCase()}|${selectedCategory}|${showFavoritesOnly ? 1 : 0}`;
+    if (memoryCache.searchResults.has(cacheKey)) {
+      return memoryCache.searchResults.get(cacheKey);
+    }
+
     const { exactPhrases, terms, rawNormalized, cleanFullQuery } =
       parseSearchQuery(deferredSearchQuery);
     const isSearching = rawNormalized.length > 0;
@@ -1459,7 +1583,16 @@ export default function App() {
       results.sort((a, b) => b.score - a.score || a.originalIndex - b.originalIndex);
     }
 
-    return results.map((r) => r.channel);
+    const finalChannels = results.map((r) => r.channel);
+
+    // Armazena no cache LRU simples em memória
+    if (memoryCache.searchResults.size >= SEARCH_CACHE_MAX_ENTRIES) {
+      const oldestKey = memoryCache.searchResults.keys().next().value;
+      memoryCache.searchResults.delete(oldestKey);
+    }
+    memoryCache.searchResults.set(cacheKey, finalChannels);
+
+    return finalChannels;
   }, [indexedChannels, deferredSearchQuery, selectedCategory, showFavoritesOnly, favoritesSet]);
 
   const resultsHeading = useMemo(() => {
@@ -1860,7 +1993,6 @@ export default function App() {
                 <UniversalPlayer key={activeChannel?.id || 'empty'} channel={activeChannel} />
               </div>
 
-              {/* Rodapé do Player: Curtir / Descurtir aleatórios por canal + Compartilhar + Teatro */}
               <PlayerFooterBar
                 channel={activeChannel}
                 voteState={activeChannel ? votes[activeChannel.id] : null}
