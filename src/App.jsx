@@ -1171,6 +1171,20 @@ function PlanSelectionScreen({
 }
 
 export default function App() {
+
+  // Força o protocolo HTTP:// quando hospedado no GitHub Pages (github.io)
+  useEffect(() => {
+    if (
+      typeof window !== 'undefined' &&
+      window.location.hostname.endsWith('github.io') &&
+      window.location.protocol === 'https:'
+    ) {
+      window.location.replace(
+        window.location.href.replace(/^https:/i, 'http:')
+      );
+    }
+  }, []);
+
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [channelsLoading, setChannelsLoading] = useState(false);
