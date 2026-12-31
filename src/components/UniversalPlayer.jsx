@@ -22,7 +22,7 @@ import {
 } from '../utils/videoUtils';
 
 const MIN_VIEWERS = 100;
-const MAX_VIEWERS = 10587;
+const MAX_VIEWERS = 10642;
 
 // Proxies de fallback caso o servidor do canal bloqueie CORS.
 // Recomendação para produção: substitua pelo seu próprio endpoint (ex: '/api/proxy?url=')
@@ -31,8 +31,20 @@ const CORS_PROXIES = [
   (url) => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`
 ];
 
-function getRandomViewers(min = MIN_VIEWERS, max = MAX_VIEWERS) {
-  return Math.floor(Math.random() * (max - min + 1)) + min;
+// Gera uma audiência base consistente para cada canal entre 100 e 10642
+function getChannelBaseViewers(channel) {
+  const key = `${channel?.id || ''}-${channel?.name || ''}-${channel?.url || ''}`;
+  if (!key.replace(/-/g, '')) {
+    return Math.floor(Math.random() * (MAX_VIEWERS - MIN_VIEWERS + 1)) + MIN_VIEWERS;
+  }
+
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) {
+    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  }
+
+  const range = MAX_VIEWERS - MIN_VIEWERS + 1;
+  return MIN_VIEWERS + (hash % range);
 }
 
 export default function UniversalPlayer({ channel }) {
@@ -44,7 +56,7 @@ export default function UniversalPlayer({ channel }) {
   const [isMuted, setIsMuted] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
   const [proxyIndex, setProxyIndex] = useState(-1); // -1 = conexão direta
-  const [viewerCount, setViewerCount] = useState(() => getRandomViewers());
+  const [viewerCount, setViewerCount] = useState(() => getChannelBaseViewers(channel));
 
   const detectedType = channel ? detectSourceType(channel.url) : 'unknown';
   const sourceType =
@@ -64,19 +76,22 @@ export default function UniversalPlayer({ channel }) {
     setProxyIndex(-1);
   }, [channel?.url, channel?.id]);
 
-  // Gera um número inicial aleatório ao trocar de canal e simula pequenas oscilações
+  // Define a audiência específica do canal e faz oscilar entre 100 e 10642
   useEffect(() => {
     if (!channel?.url) return;
 
-    setViewerCount(getRandomViewers());
+    const baseViewers = getChannelBaseViewers(channel);
+    setViewerCount(baseViewers);
 
     const interval = setInterval(() => {
       setViewerCount((prev) => {
-        const delta = Math.floor(Math.random() * 25) - 12; // -12 a +12
+        // Variação proporcional à audiência atual (de ~1% a 3%, no mínimo -15 a +15)
+        const maxStep = Math.max(15, Math.floor(prev * 0.03));
+        const delta = Math.floor(Math.random() * (maxStep * 2 + 1)) - maxStep;
         const next = prev + delta;
         return Math.min(MAX_VIEWERS, Math.max(MIN_VIEWERS, next));
       });
-    }, 5000);
+    }, 4000);
 
     return () => clearInterval(interval);
   }, [channel?.url, channel?.id, channel?.name]);
