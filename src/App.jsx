@@ -1172,11 +1172,10 @@ function PlanSelectionScreen({
 
 export default function App() {
 
-  // Força o protocolo HTTP:// quando hospedado no GitHub Pages (github.io)
+  // Força o protocolo HTTP:// em qualquer ambiente (exceto localhost/127.0.0.1 se preferir, aqui força globalmente)
   useEffect(() => {
     if (
       typeof window !== 'undefined' &&
-      window.location.hostname.endsWith('github.io') &&
       window.location.protocol === 'https:'
     ) {
       window.location.replace(
